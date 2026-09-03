@@ -1,5 +1,6 @@
 import os
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Optional, List
 
@@ -12,8 +13,12 @@ from dotenv import load_dotenv
 from app.database import get_db
 from app.models import User, Admin, Post, Like, Comment, Status, Message
 from app.auth import require_auth, require_admin
+from app.scheduler import start_scheduler, scheduler as bg_scheduler
 
 load_dotenv()
+
+import logging
+logging.basicConfig(level=logging.INFO)
 
 supabase: Client = create_client(
     os.environ.get("SUPABASE_URL"),
@@ -46,7 +51,14 @@ MESSAGE_ALLOWED_TYPES = {
 }
 MAX_MESSAGE_MEDIA_SIZE_BYTES = 15 * 1024 * 1024  # 15MB (voice/pdf can run bigger than images)
 
-app = FastAPI(title="Dinoko Pirates Super App")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_scheduler()
+    yield
+    bg_scheduler.shutdown()
+
+
+app = FastAPI(title="Dinoko Pirates Super App", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -259,9 +271,8 @@ def delete_post(
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
-    db.query(Like).filter(Like.post_id == post_id).delete()
-    db.query(Comment).filter(Comment.post_id == post_id).delete()
-
+    # Likes and comments on this post are removed automatically via
+    # ON DELETE CASCADE (see migration d3f8a1c92b47).
     db.delete(post)
     db.commit()
     return

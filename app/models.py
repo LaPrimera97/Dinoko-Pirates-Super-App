@@ -39,7 +39,7 @@ class Post(Base):
 class Like(Base):
     __tablename__ = "likes"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id"), nullable=False)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -51,8 +51,8 @@ class Like(Base):
 class Comment(Base):
     __tablename__ = "comments"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id"), nullable=False)
-    parent_comment_id = Column(UUID(as_uuid=True), ForeignKey("comments.id"), nullable=True)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
+    parent_comment_id = Column(UUID(as_uuid=True), ForeignKey("comments.id", ondelete="CASCADE"), nullable=True)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True)
     content = Column(Text, nullable=False)
