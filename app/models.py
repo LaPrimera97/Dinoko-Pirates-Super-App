@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timedelta
 from sqlalchemy import (
     Column, String, Text, DateTime, Integer, ForeignKey,
-    UniqueConstraint, CheckConstraint
+    UniqueConstraint, CheckConstraint, Boolean
 )
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
@@ -56,6 +56,7 @@ class Comment(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True)
     content = Column(Text, nullable=False)
+    is_deleted = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (

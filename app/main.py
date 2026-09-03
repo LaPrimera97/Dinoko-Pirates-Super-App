@@ -1,5 +1,6 @@
 import os
 import uuid
+from datetime import datetime
 from typing import Optional, List
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query
@@ -9,7 +10,7 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 from app.database import get_db
-from app.models import User, Post, Like, Comment
+from app.models import User, Admin, Post, Like, Comment
 from app.auth import require_auth, require_admin
 
 load_dotenv()
@@ -120,6 +121,22 @@ def get_current_local_user(
     if not user:
         raise HTTPException(status_code=404, detail="User profile not found")
     return user
+
+
+# Resolves the caller to either an admin or a local fan user, for actions
+# either can perform (like commenting as "the brand" vs. as a fan).
+def resolve_comment_author(
+    auth=Depends(require_auth),
+    db: Session = Depends(get_db),
+) -> dict:
+    auth_uid = auth["user"].id
+    admin = db.query(Admin).filter(Admin.auth_uid == auth_uid).first()
+    if admin:
+        return {"kind": "admin", "id": admin.id, "username": admin.username}
+    user = db.query(User).filter(User.auth_uid == auth_uid).first()
+    if user:
+        return {"kind": "user", "id": user.id, "username": user.username}
+    raise HTTPException(status_code=404, detail="Profile not found for this account")
 
 
 # ---------- Posts ----------
@@ -257,3 +274,155 @@ def toggle_like(
     db.commit()
     db.refresh(post)
     return {"liked": liked, "like_count": post.like_count}
+
+
+# ---------- Comments ----------
+
+class CommentCreate(BaseModel):
+    content: str
+    parent_comment_id: Optional[uuid.UUID] = None
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    post_id: uuid.UUID
+    parent_comment_id: Optional[uuid.UUID]
+    author_type: str
+    author_username: str
+    content: str
+    is_deleted: bool
+    created_at: datetime
+    replies: List["CommentOut"] = []
+
+    class Config:
+        from_attributes = True
+
+
+CommentOut.model_rebuild()
+
+
+@app.post("/posts/{post_id}/comments", response_model=CommentOut, status_code=201)
+def create_comment(
+    post_id: uuid.UUID,
+    body: CommentCreate,
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    if body.parent_comment_id:
+        parent = (
+            db.query(Comment)
+            .filter(Comment.id == body.parent_comment_id, Comment.post_id == post_id)
+            .first()
+        )
+        if not parent:
+            raise HTTPException(status_code=404, detail="Parent comment not found on this post")
+
+    comment = Comment(
+        post_id=post_id,
+        parent_comment_id=body.parent_comment_id,
+        user_id=actor["id"] if actor["kind"] == "user" else None,
+        admin_id=actor["id"] if actor["kind"] == "admin" else None,
+        content=body.content,
+    )
+    db.add(comment)
+    post.comment_count = (post.comment_count or 0) + 1
+    db.commit()
+    db.refresh(comment)
+
+    return CommentOut(
+        id=comment.id,
+        post_id=comment.post_id,
+        parent_comment_id=comment.parent_comment_id,
+        author_type=actor["kind"],
+        author_username=actor["username"],
+        content=comment.content,
+        is_deleted=comment.is_deleted,
+        created_at=comment.created_at,
+        replies=[],
+    )
+
+
+def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut]:
+    user_ids = {c.user_id for c in comments if c.user_id}
+    admin_ids = {c.admin_id for c in comments if c.admin_id}
+
+    usernames_by_user_id = (
+        {u.id: u.username for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+        if user_ids else {}
+    )
+    usernames_by_admin_id = (
+        {a.id: a.username for a in db.query(Admin).filter(Admin.id.in_(admin_ids)).all()}
+        if admin_ids else {}
+    )
+
+    children_by_parent: dict = {}
+    for c in comments:
+        children_by_parent.setdefault(c.parent_comment_id, []).append(c)
+
+    def build(c: Comment) -> CommentOut:
+        if c.user_id:
+            author_type = "user"
+            author_username = usernames_by_user_id.get(c.user_id, "unknown")
+        else:
+            author_type = "admin"
+            author_username = usernames_by_admin_id.get(c.admin_id, "unknown")
+
+        child_nodes = sorted(
+            children_by_parent.get(c.id, []), key=lambda x: x.created_at
+        )
+        return CommentOut(
+            id=c.id,
+            post_id=c.post_id,
+            parent_comment_id=c.parent_comment_id,
+            author_type=author_type,
+            author_username=author_username,
+            content="[deleted]" if c.is_deleted else c.content,
+            is_deleted=c.is_deleted,
+            created_at=c.created_at,
+            replies=[build(child) for child in child_nodes],
+        )
+
+    top_level = sorted(children_by_parent.get(None, []), key=lambda x: x.created_at)
+    return [build(c) for c in top_level]
+
+
+@app.get("/posts/{post_id}/comments", response_model=List[CommentOut])
+def list_comments(post_id: uuid.UUID, db: Session = Depends(get_db)):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    comments = db.query(Comment).filter(Comment.post_id == post_id).all()
+    return _build_comment_tree(comments, db)
+
+
+@app.delete("/comments/{comment_id}", status_code=204)
+def delete_comment(
+    comment_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    comment = db.query(Comment).filter(Comment.id == comment_id).first()
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comment not found")
+
+    is_owner = (
+        (actor["kind"] == "user" and comment.user_id == actor["id"])
+        or (actor["kind"] == "admin" and comment.admin_id == actor["id"])
+    )
+    if not (is_owner or actor["kind"] == "admin"):
+        raise HTTPException(status_code=403, detail="Not authorized to delete this comment")
+
+    if not comment.is_deleted:
+        comment.is_deleted = True
+        comment.content = ""
+        post = db.query(Post).filter(Post.id == comment.post_id).first()
+        if post:
+            post.comment_count = max((post.comment_count or 0) - 1, 0)
+
+    db.commit()
+    return
