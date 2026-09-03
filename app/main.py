@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Optional, List
 
-from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -16,6 +16,9 @@ from app.database import get_db
 from app.models import User, Admin, Post, Like, Comment, Status, Message
 from app.auth import require_auth, require_admin
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 load_dotenv()
 
@@ -63,6 +66,23 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Dinoko Pirates Super App", lifespan=lifespan)
 
 
+def rate_limit_key(request: Request) -> str:
+    """Rate-limit per authenticated caller (via their bearer token) when
+    present, falling back to IP address for unauthenticated routes like
+    signup/login. This avoids an extra Supabase verification call just for
+    rate limiting -- two different valid tokens are simply treated as two
+    different callers, which is fine for this purpose."""
+    auth_header = request.headers.get("authorization")
+    if auth_header:
+        return auth_header
+    return get_remote_address(request)
+
+
+limiter = Limiter(key_func=rate_limit_key)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -90,7 +110,8 @@ class LoginBody(BaseModel):
 
 
 @app.post("/auth/signup", status_code=201)
-def signup(body: SignupBody, db: Session = Depends(get_db)):
+@limiter.limit("5/hour")
+def signup(request: Request, body: SignupBody, db: Session = Depends(get_db)):
     existing = db.query(User).filter(func.lower(User.username) == body.username.lower()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Username already taken")
@@ -116,7 +137,8 @@ def signup(body: SignupBody, db: Session = Depends(get_db)):
 
 
 @app.post("/auth/login")
-def login(body: LoginBody):
+@limiter.limit("10/minute")
+def login(request: Request, body: LoginBody):
     try:
         result = supabase.auth.sign_in_with_password(
             {"email": body.email, "password": body.password}
@@ -240,7 +262,9 @@ class PostOut(BaseModel):
 
 
 @app.post("/posts", response_model=PostOut, status_code=201)
+@limiter.limit("20/hour")
 def create_post(
+    request: Request,
     caption: Optional[str] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -312,7 +336,9 @@ class LikeToggleOut(BaseModel):
 
 
 @app.post("/posts/{post_id}/like", response_model=LikeToggleOut)
+@limiter.limit("60/minute")
 def toggle_like(
+    request: Request,
     post_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_local_user),
@@ -380,7 +406,9 @@ class PaginatedComments(BaseModel):
 
 
 @app.post("/posts/{post_id}/comments", response_model=CommentOut, status_code=201)
+@limiter.limit("30/minute")
 def create_comment(
+    request: Request,
     post_id: uuid.UUID,
     body: CommentCreate,
     db: Session = Depends(get_db),
@@ -532,7 +560,9 @@ class StatusOut(BaseModel):
 
 
 @app.post("/statuses", response_model=StatusOut, status_code=201)
+@limiter.limit("20/hour")
 def create_status(
+    request: Request,
     caption: Optional[str] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -605,7 +635,9 @@ class PaginatedMessages(BaseModel):
 
 
 @app.post("/messages", response_model=MessageOut, status_code=201)
+@limiter.limit("30/minute")
 def send_message(
+    request: Request,
     content: Optional[str] = Form(None),
     user_id: Optional[uuid.UUID] = Form(None),
     file: Optional[UploadFile] = File(None),
