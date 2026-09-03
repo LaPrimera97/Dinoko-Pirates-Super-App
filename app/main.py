@@ -9,7 +9,7 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 from app.database import get_db
-from app.models import User, Post
+from app.models import User, Post, Like, Comment
 from app.auth import require_auth, require_admin
 
 load_dotenv()
@@ -108,6 +108,20 @@ def admin_dashboard(auth=Depends(require_admin)):
     return {"message": f"Welcome, admin {auth['admin'].username}"}
 
 
+# Resolves the Supabase Auth user (from require_auth) down to our local
+# `users` table row. Anywhere a fan action needs a local users.id (likes,
+# comments, messages) should depend on this, not on auth["user"].id directly
+# -- that's the Supabase Auth UID, a different value from our local User.id.
+def get_current_local_user(
+    auth=Depends(require_auth),
+    db: Session = Depends(get_db),
+) -> User:
+    user = db.query(User).filter(User.auth_uid == auth["user"].id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User profile not found")
+    return user
+
+
 # ---------- Posts ----------
 
 class PostOut(BaseModel):
@@ -200,12 +214,46 @@ def delete_post(
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
-    # No DB-level cascade was set on likes/comments -> posts, so clean up
-    # dependent rows manually before deleting the post itself.
-    from app.models import Like, Comment
     db.query(Like).filter(Like.post_id == post_id).delete()
     db.query(Comment).filter(Comment.post_id == post_id).delete()
 
     db.delete(post)
     db.commit()
     return
+
+
+# ---------- Likes ----------
+
+class LikeToggleOut(BaseModel):
+    liked: bool
+    like_count: int
+
+
+@app.post("/posts/{post_id}/like", response_model=LikeToggleOut)
+def toggle_like(
+    post_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    existing = (
+        db.query(Like)
+        .filter(Like.post_id == post_id, Like.user_id == current_user.id)
+        .first()
+    )
+
+    if existing:
+        db.delete(existing)
+        post.like_count = max((post.like_count or 0) - 1, 0)
+        liked = False
+    else:
+        db.add(Like(post_id=post_id, user_id=current_user.id))
+        post.like_count = (post.like_count or 0) + 1
+        liked = True
+
+    db.commit()
+    db.refresh(post)
+    return {"liked": liked, "like_count": post.like_count}
