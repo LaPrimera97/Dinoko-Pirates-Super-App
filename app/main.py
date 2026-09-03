@@ -10,7 +10,7 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment
+from app.models import User, Admin, Post, Like, Comment, Status
 from app.auth import require_auth, require_admin
 
 load_dotenv()
@@ -139,19 +139,7 @@ def resolve_comment_author(
     raise HTTPException(status_code=404, detail="Profile not found for this account")
 
 
-# ---------- Posts ----------
-
-class PostOut(BaseModel):
-    id: uuid.UUID
-    admin_id: uuid.UUID
-    caption: Optional[str]
-    media_url: Optional[str]
-    like_count: int
-    comment_count: int
-
-    class Config:
-        from_attributes = True
-
+# ---------- Media upload helper (shared by Posts and Statuses) ----------
 
 def _upload_post_image(file: UploadFile) -> str:
     if file.content_type not in ALLOWED_IMAGE_TYPES:
@@ -176,6 +164,20 @@ def _upload_post_image(file: UploadFile) -> str:
 
     public_url = supabase_admin.storage.from_(POST_MEDIA_BUCKET).get_public_url(path)
     return public_url, path
+
+
+# ---------- Posts ----------
+
+class PostOut(BaseModel):
+    id: uuid.UUID
+    admin_id: uuid.UUID
+    caption: Optional[str]
+    media_url: Optional[str]
+    like_count: int
+    comment_count: int
+
+    class Config:
+        from_attributes = True
 
 
 @app.post("/posts", response_model=PostOut, status_code=201)
@@ -424,5 +426,65 @@ def delete_comment(
         if post:
             post.comment_count = max((post.comment_count or 0) - 1, 0)
 
+    db.commit()
+    return
+
+
+# ---------- Statuses ----------
+
+class StatusOut(BaseModel):
+    id: uuid.UUID
+    admin_id: uuid.UUID
+    media_url: str
+    caption: Optional[str]
+    created_at: datetime
+    expires_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+@app.post("/statuses", response_model=StatusOut, status_code=201)
+def create_status(
+    caption: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    media_url, _ = _upload_post_image(file)
+
+    status = Status(
+        admin_id=auth["admin"].id,
+        media_url=media_url,
+        caption=caption,
+    )
+    db.add(status)
+    db.commit()
+    db.refresh(status)
+    return status
+
+
+@app.get("/statuses", response_model=List[StatusOut])
+def list_statuses(db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    return (
+        db.query(Status)
+        .filter(Status.expires_at > now)
+        .order_by(Status.created_at.desc())
+        .all()
+    )
+
+
+@app.delete("/statuses/{status_id}", status_code=204)
+def delete_status(
+    status_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    status = db.query(Status).filter(Status.id == status_id).first()
+    if not status:
+        raise HTTPException(status_code=404, detail="Status not found")
+
+    db.delete(status)
     db.commit()
     return
