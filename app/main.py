@@ -1,12 +1,14 @@
 import os
 import uuid
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Optional, List
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
@@ -67,9 +69,19 @@ def health():
 
 
 class SignupBody(BaseModel):
-    email: str
-    password: str
-    username: str
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    username: str = Field(min_length=3, max_length=30)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Username cannot be empty or whitespace.")
+        if not re.match(r"^[a-zA-Z0-9_.]+$", v):
+            raise ValueError("Username may only contain letters, numbers, underscores, and periods.")
+        return v
 
 
 class LoginBody(BaseModel):
@@ -79,14 +91,15 @@ class LoginBody(BaseModel):
 
 @app.post("/auth/signup", status_code=201)
 def signup(body: SignupBody, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.username == body.username).first()
+    existing = db.query(User).filter(func.lower(User.username) == body.username.lower()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Username already taken")
 
     try:
         result = supabase.auth.sign_up({"email": body.email, "password": body.password})
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        logging.warning(f"Supabase signup failed for {body.email}: {e}")
+        raise HTTPException(status_code=400, detail="Signup failed. The email may already be registered or the password is too weak.")
 
     if not result.user:
         raise HTTPException(status_code=400, detail="Signup failed")
@@ -176,14 +189,22 @@ def _upload_media(file: UploadFile, allowed_types: dict, max_size: int):
             detail=f"Unsupported file type '{file.content_type}'. Allowed: {sorted(set(allowed_types.values()))}.",
         )
 
-    contents = file.file.read()
-    if len(contents) > max_size:
-        raise HTTPException(
-            status_code=400,
-            detail=f"File exceeds {max_size // (1024 * 1024)}MB limit.",
-        )
+    chunk_size = 1024 * 1024  # 1MB
+    contents = bytearray()
+    while True:
+        chunk = file.file.read(chunk_size)
+        if not chunk:
+            break
+        contents.extend(chunk)
+        if len(contents) > max_size:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File exceeds {max_size // (1024 * 1024)}MB limit.",
+            )
+    contents = bytes(contents)
 
-    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "bin"
+    filename = file.filename or ""
+    ext = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
     path = f"{uuid.uuid4()}.{ext}"
 
     try:
@@ -225,6 +246,11 @@ def create_post(
     db: Session = Depends(get_db),
     auth=Depends(require_admin),
 ):
+    if caption is not None:
+        caption = caption.strip() or None
+        if caption and len(caption) > 2000:
+            raise HTTPException(status_code=400, detail="Caption exceeds 2000 character limit.")
+
     media_url, _ = _upload_post_image(file)
 
     post = Post(
@@ -318,8 +344,16 @@ def toggle_like(
 # ---------- Comments ----------
 
 class CommentCreate(BaseModel):
-    content: str
+    content: str = Field(min_length=1, max_length=2000)
     parent_comment_id: Optional[uuid.UUID] = None
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Comment content cannot be empty or whitespace.")
+        return v
 
 
 class CommentOut(BaseModel):
@@ -504,6 +538,11 @@ def create_status(
     db: Session = Depends(get_db),
     auth=Depends(require_admin),
 ):
+    if caption is not None:
+        caption = caption.strip() or None
+        if caption and len(caption) > 2000:
+            raise HTTPException(status_code=400, detail="Caption exceeds 2000 character limit.")
+
     media_url, _ = _upload_post_image(file)
 
     status_row = Status(
@@ -573,8 +612,14 @@ def send_message(
     db: Session = Depends(get_db),
     actor: dict = Depends(resolve_comment_author),
 ):
+    if content is not None:
+        content = content.strip() or None
+
     if not content and not file:
         raise HTTPException(status_code=400, detail="Message must have text content or a file attachment.")
+
+    if content and len(content) > 5000:
+        raise HTTPException(status_code=400, detail="Message content exceeds 5000 character limit.")
 
     media_url = None
     media_type = None
