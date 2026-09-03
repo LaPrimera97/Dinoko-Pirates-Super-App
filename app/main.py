@@ -1,12 +1,15 @@
 import os
-from fastapi import FastAPI, HTTPException, Depends
+import uuid
+from typing import Optional, List
+
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
 from app.database import get_db
-from app.models import User
+from app.models import User, Post
 from app.auth import require_auth, require_admin
 
 load_dotenv()
@@ -15,6 +18,17 @@ supabase: Client = create_client(
     os.environ.get("SUPABASE_URL"),
     os.environ.get("SUPABASE_ANON_KEY"),
 )
+
+# Separate client using the service role key, used only for server-side
+# storage writes (bypasses storage RLS). Never expose this key to clients.
+supabase_admin: Client = create_client(
+    os.environ.get("SUPABASE_URL"),
+    os.environ.get("SUPABASE_SERVICE_ROLE_KEY"),
+)
+
+POST_MEDIA_BUCKET = "post-media"
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024  # 8MB
 
 app = FastAPI(title="Dinoko Pirates Super App")
 
@@ -92,3 +106,106 @@ def profile(auth=Depends(require_auth)):
 @app.get("/admin/dashboard")
 def admin_dashboard(auth=Depends(require_admin)):
     return {"message": f"Welcome, admin {auth['admin'].username}"}
+
+
+# ---------- Posts ----------
+
+class PostOut(BaseModel):
+    id: uuid.UUID
+    admin_id: uuid.UUID
+    caption: Optional[str]
+    media_url: Optional[str]
+    like_count: int
+    comment_count: int
+
+    class Config:
+        from_attributes = True
+
+
+def _upload_post_image(file: UploadFile) -> str:
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image type '{file.content_type}'. Allowed: jpeg, png, webp.",
+        )
+
+    contents = file.file.read()
+    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Image exceeds 8MB limit.")
+
+    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "jpg"
+    path = f"{uuid.uuid4()}.{ext}"
+
+    try:
+        supabase_admin.storage.from_(POST_MEDIA_BUCKET).upload(
+            path, contents, {"content-type": file.content_type}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Image upload failed: {e}")
+
+    public_url = supabase_admin.storage.from_(POST_MEDIA_BUCKET).get_public_url(path)
+    return public_url, path
+
+
+@app.post("/posts", response_model=PostOut, status_code=201)
+def create_post(
+    caption: Optional[str] = Form(None),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    media_url, _ = _upload_post_image(file)
+
+    post = Post(
+        admin_id=auth["admin"].id,
+        caption=caption,
+        media_url=media_url,
+    )
+    db.add(post)
+    db.commit()
+    db.refresh(post)
+    return post
+
+
+@app.get("/posts", response_model=List[PostOut])
+def list_posts(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(Post)
+        .order_by(Post.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+
+@app.get("/posts/{post_id}", response_model=PostOut)
+def get_post(post_id: uuid.UUID, db: Session = Depends(get_db)):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post
+
+
+@app.delete("/posts/{post_id}", status_code=204)
+def delete_post(
+    post_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    # No DB-level cascade was set on likes/comments -> posts, so clean up
+    # dependent rows manually before deleting the post itself.
+    from app.models import Like, Comment
+    db.query(Like).filter(Like.post_id == post_id).delete()
+    db.query(Comment).filter(Comment.post_id == post_id).delete()
+
+    db.delete(post)
+    db.commit()
+    return

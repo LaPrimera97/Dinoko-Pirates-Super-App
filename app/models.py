@@ -1,29 +1,32 @@
 import uuid
-from datetime import datetime
-from sqlalchemy import Column, String, Text, DateTime, Integer, ForeignKey
+from datetime import datetime, timedelta
+from sqlalchemy import (
+    Column, String, Text, DateTime, Integer, ForeignKey,
+    UniqueConstraint, CheckConstraint
+)
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
 
+
 class User(Base):
     __tablename__ = "users"
-
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username = Column(String, unique=True, nullable=False, index=True)
     email = Column(String, unique=True, nullable=False)
     auth_uid = Column(String, unique=True, nullable=True)  # links to Supabase Auth user id
     created_at = Column(DateTime, default=datetime.utcnow)
 
+
 class Admin(Base):
     __tablename__ = "admins"
-
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username = Column(String, unique=True, nullable=False)
     auth_uid = Column(String, unique=True, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+
 class Post(Base):
     __tablename__ = "posts"
-
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=False)
     caption = Column(Text, nullable=True)
@@ -31,3 +34,61 @@ class Post(Base):
     like_count = Column(Integer, default=0)
     comment_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Like(Base):
+    __tablename__ = "likes"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id"), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_like_post_user"),
+    )
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id"), nullable=False)
+    parent_comment_id = Column(UUID(as_uuid=True), ForeignKey("comments.id"), nullable=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NOT NULL AND admin_id IS NULL) OR "
+            "(user_id IS NULL AND admin_id IS NOT NULL)",
+            name="ck_comment_single_author"
+        ),
+    )
+
+
+class Status(Base):
+    __tablename__ = "statuses"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=False)
+    media_url = Column(String, nullable=False)
+    caption = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, default=lambda: datetime.utcnow() + timedelta(hours=24))
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=True)
+    sender = Column(String, nullable=False)  # 'user' or 'admin'
+    content = Column(Text, nullable=True)
+    media_url = Column(String, nullable=True)
+    media_type = Column(String, nullable=True)  # 'image', 'voice', 'pdf'
+    created_at = Column(DateTime, default=datetime.utcnow)
+    read_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("sender IN ('user', 'admin')", name="ck_message_sender"),
+    )
