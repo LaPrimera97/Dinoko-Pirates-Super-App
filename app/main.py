@@ -340,6 +340,11 @@ class CommentOut(BaseModel):
 CommentOut.model_rebuild()
 
 
+class PaginatedComments(BaseModel):
+    items: List[CommentOut]
+    total: int
+
+
 @app.post("/posts/{post_id}/comments", response_model=CommentOut, status_code=201)
 def create_comment(
     post_id: uuid.UUID,
@@ -429,14 +434,25 @@ def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut
     return [build(c) for c in top_level]
 
 
-@app.get("/posts/{post_id}/comments", response_model=List[CommentOut])
-def list_comments(post_id: uuid.UUID, db: Session = Depends(get_db)):
+@app.get("/posts/{post_id}/comments", response_model=PaginatedComments)
+def list_comments(
+    post_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
     post = db.query(Post).filter(Post.id == post_id).first()
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
     comments = db.query(Comment).filter(Comment.post_id == post_id).all()
-    return _build_comment_tree(comments, db)
+    # Full nested tree, sorted top-level threads oldest-first. We paginate by
+    # top-level thread (not by raw row) so a page break never splits a
+    # comment from its own replies.
+    full_tree = _build_comment_tree(comments, db)
+    total = len(full_tree)
+    page = full_tree[offset: offset + limit]
+    return PaginatedComments(items=page, total=total)
 
 
 @app.delete("/comments/{comment_id}", status_code=204)
@@ -544,6 +560,11 @@ class MessageOut(BaseModel):
         from_attributes = True
 
 
+class PaginatedMessages(BaseModel):
+    items: List[MessageOut]
+    total: int
+
+
 @app.post("/messages", response_model=MessageOut, status_code=201)
 def send_message(
     content: Optional[str] = Form(None),
@@ -588,31 +609,47 @@ def send_message(
     return message
 
 
-@app.get("/messages", response_model=List[MessageOut])
+@app.get("/messages", response_model=PaginatedMessages)
 def get_my_thread(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_local_user),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ):
-    return (
-        db.query(Message)
-        .filter(Message.user_id == current_user.id)
-        .order_by(Message.created_at.asc())
+    base_query = db.query(Message).filter(Message.user_id == current_user.id)
+    total = base_query.count()
+    # offset=0 returns the most recent messages; each page is then
+    # re-sorted oldest->newest so it reads top-to-bottom naturally.
+    items = (
+        base_query
+        .order_by(Message.created_at.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
+    items.reverse()
+    return PaginatedMessages(items=items, total=total)
 
 
-@app.get("/messages/{user_id}", response_model=List[MessageOut])
+@app.get("/messages/{user_id}", response_model=PaginatedMessages)
 def get_thread(
     user_id: uuid.UUID,
     db: Session = Depends(get_db),
     actor: dict = Depends(resolve_comment_author),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ):
     if actor["kind"] == "user" and actor["id"] != user_id:
         raise HTTPException(status_code=403, detail="Not authorized to view this thread.")
 
-    return (
-        db.query(Message)
-        .filter(Message.user_id == user_id)
-        .order_by(Message.created_at.asc())
+    base_query = db.query(Message).filter(Message.user_id == user_id)
+    total = base_query.count()
+    items = (
+        base_query
+        .order_by(Message.created_at.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
+    items.reverse()
+    return PaginatedMessages(items=items, total=total)
