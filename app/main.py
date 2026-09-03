@@ -10,7 +10,7 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status
+from app.models import User, Admin, Post, Like, Comment, Status, Message
 from app.auth import require_auth, require_admin
 
 load_dotenv()
@@ -28,8 +28,23 @@ supabase_admin: Client = create_client(
 )
 
 POST_MEDIA_BUCKET = "post-media"
+
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024  # 8MB
+
+# Maps content-type -> our internal media_type label, for message attachments
+MESSAGE_ALLOWED_TYPES = {
+    "image/jpeg": "image",
+    "image/png": "image",
+    "image/webp": "image",
+    "audio/mpeg": "voice",
+    "audio/mp4": "voice",
+    "audio/wav": "voice",
+    "audio/ogg": "voice",
+    "audio/webm": "voice",
+    "application/pdf": "pdf",
+}
+MAX_MESSAGE_MEDIA_SIZE_BYTES = 15 * 1024 * 1024  # 15MB (voice/pdf can run bigger than images)
 
 app = FastAPI(title="Dinoko Pirates Super App")
 
@@ -124,7 +139,7 @@ def get_current_local_user(
 
 
 # Resolves the caller to either an admin or a local fan user, for actions
-# either can perform (like commenting as "the brand" vs. as a fan).
+# either can perform (commenting as "the brand" vs. as a fan; messaging).
 def resolve_comment_author(
     auth=Depends(require_auth),
     db: Session = Depends(get_db),
@@ -139,20 +154,24 @@ def resolve_comment_author(
     raise HTTPException(status_code=404, detail="Profile not found for this account")
 
 
-# ---------- Media upload helper (shared by Posts and Statuses) ----------
+# ---------- Media upload helpers (shared by Posts, Statuses, Messages) ----------
 
-def _upload_post_image(file: UploadFile) -> str:
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
+def _upload_media(file: UploadFile, allowed_types: dict, max_size: int):
+    """Uploads a file to the shared storage bucket. Returns (public_url, storage_path, media_type_label)."""
+    if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported image type '{file.content_type}'. Allowed: jpeg, png, webp.",
+            detail=f"Unsupported file type '{file.content_type}'. Allowed: {sorted(set(allowed_types.values()))}.",
         )
 
     contents = file.file.read()
-    if len(contents) > MAX_IMAGE_SIZE_BYTES:
-        raise HTTPException(status_code=400, detail="Image exceeds 8MB limit.")
+    if len(contents) > max_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"File exceeds {max_size // (1024 * 1024)}MB limit.",
+        )
 
-    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "jpg"
+    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "bin"
     path = f"{uuid.uuid4()}.{ext}"
 
     try:
@@ -160,10 +179,17 @@ def _upload_post_image(file: UploadFile) -> str:
             path, contents, {"content-type": file.content_type}
         )
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Image upload failed: {e}")
+        raise HTTPException(status_code=502, detail=f"Upload failed: {e}")
 
     public_url = supabase_admin.storage.from_(POST_MEDIA_BUCKET).get_public_url(path)
-    return public_url, path
+    return public_url, path, allowed_types[file.content_type]
+
+
+def _upload_post_image(file: UploadFile):
+    """Backwards-compatible wrapper used by Posts and Statuses (image only)."""
+    image_types = {t: "image" for t in ALLOWED_IMAGE_TYPES}
+    url, path, _ = _upload_media(file, image_types, MAX_IMAGE_SIZE_BYTES)
+    return url, path
 
 
 # ---------- Posts ----------
@@ -453,15 +479,15 @@ def create_status(
 ):
     media_url, _ = _upload_post_image(file)
 
-    status = Status(
+    status_row = Status(
         admin_id=auth["admin"].id,
         media_url=media_url,
         caption=caption,
     )
-    db.add(status)
+    db.add(status_row)
     db.commit()
-    db.refresh(status)
-    return status
+    db.refresh(status_row)
+    return status_row
 
 
 @app.get("/statuses", response_model=List[StatusOut])
@@ -481,10 +507,101 @@ def delete_status(
     db: Session = Depends(get_db),
     auth=Depends(require_admin),
 ):
-    status = db.query(Status).filter(Status.id == status_id).first()
-    if not status:
+    status_row = db.query(Status).filter(Status.id == status_id).first()
+    if not status_row:
         raise HTTPException(status_code=404, detail="Status not found")
 
-    db.delete(status)
+    db.delete(status_row)
     db.commit()
     return
+
+
+# ---------- Messages ----------
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    admin_id: Optional[uuid.UUID]
+    sender: str
+    content: Optional[str]
+    media_url: Optional[str]
+    media_type: Optional[str]
+    created_at: datetime
+    read_at: Optional[datetime]
+
+    class Config:
+        from_attributes = True
+
+
+@app.post("/messages", response_model=MessageOut, status_code=201)
+def send_message(
+    content: Optional[str] = Form(None),
+    user_id: Optional[uuid.UUID] = Form(None),
+    file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    if not content and not file:
+        raise HTTPException(status_code=400, detail="Message must have text content or a file attachment.")
+
+    media_url = None
+    media_type = None
+    if file:
+        media_url, _, media_type = _upload_media(file, MESSAGE_ALLOWED_TYPES, MAX_MESSAGE_MEDIA_SIZE_BYTES)
+
+    if actor["kind"] == "user":
+        target_user_id = actor["id"]
+        sender = "user"
+        admin_id = None
+    else:
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id is required when sending as admin.")
+        target = db.query(User).filter(User.id == user_id).first()
+        if not target:
+            raise HTTPException(status_code=404, detail="Target user not found.")
+        target_user_id = user_id
+        sender = "admin"
+        admin_id = actor["id"]
+
+    message = Message(
+        user_id=target_user_id,
+        admin_id=admin_id,
+        sender=sender,
+        content=content,
+        media_url=media_url,
+        media_type=media_type,
+    )
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+    return message
+
+
+@app.get("/messages", response_model=List[MessageOut])
+def get_my_thread(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    return (
+        db.query(Message)
+        .filter(Message.user_id == current_user.id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+
+
+@app.get("/messages/{user_id}", response_model=List[MessageOut])
+def get_thread(
+    user_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    if actor["kind"] == "user" and actor["id"] != user_id:
+        raise HTTPException(status_code=403, detail="Not authorized to view this thread.")
+
+    return (
+        db.query(Message)
+        .filter(Message.user_id == user_id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
