@@ -261,6 +261,11 @@ class PostOut(BaseModel):
         from_attributes = True
 
 
+class PaginatedPosts(BaseModel):
+    items: List[PostOut]
+    total: int
+
+
 @app.post("/posts", response_model=PostOut, status_code=201)
 @limiter.limit("20/hour")
 def create_post(
@@ -288,19 +293,27 @@ def create_post(
     return post
 
 
-@app.get("/posts", response_model=List[PostOut])
+@app.get("/posts", response_model=PaginatedPosts)
 def list_posts(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    sort: str = Query("recent", pattern="^(recent|top)$"),
+    search: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(get_db),
 ):
-    return (
-        db.query(Post)
-        .order_by(Post.created_at.desc())
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
+    query = db.query(Post)
+
+    if search:
+        query = query.filter(Post.caption.ilike(f"%{search.strip()}%"))
+
+    if sort == "top":
+        query = query.order_by(Post.like_count.desc(), Post.created_at.desc())
+    else:
+        query = query.order_by(Post.created_at.desc())
+
+    total = query.count()
+    items = query.offset(skip).limit(limit).all()
+    return PaginatedPosts(items=items, total=total)
 
 
 @app.get("/posts/{post_id}", response_model=PostOut)
