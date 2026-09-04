@@ -163,6 +163,23 @@ def login(request: Request, body: LoginBody):
         raise HTTPException(status_code=401, detail="Invalid login credentials")
 
 
+class RefreshBody(BaseModel):
+    refresh_token: str
+
+
+@app.post("/auth/refresh")
+@limiter.limit("30/minute")
+def refresh_token(request: Request, body: RefreshBody):
+    try:
+        result = supabase.auth.refresh_session(body.refresh_token)
+        return {
+            "access_token": result.session.access_token,
+            "refresh_token": result.session.refresh_token,
+        }
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+
+
 @app.post("/auth/logout", status_code=204)
 def logout(auth=Depends(require_auth)):
     try:
