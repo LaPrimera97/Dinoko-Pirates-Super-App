@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { apiFetch } from '../api/client';
+import { apiFetch, registerAuthHandlers, setRefreshToken } from '../api/client';
 
 const TOKEN_KEY = 'dinoko_access_token';
+const REFRESH_TOKEN_KEY = 'dinoko_refresh_token';
 
 type AuthContextType = {
   token: string | null;
@@ -18,10 +19,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const persistTokens = async (accessToken: string, refreshToken: string) => {
+    await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
+    setRefreshToken(refreshToken);
+    setToken(accessToken);
+  };
+
+  const clearTokens = async () => {
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    setRefreshToken(null);
+    setToken(null);
+  };
+
   useEffect(() => {
+    // Wire client.ts's silent-refresh mechanism to this context: a 401
+    // caught mid-request either updates our stored tokens, or signs the
+    // user out if the refresh token itself is no longer valid.
+    registerAuthHandlers({
+      onTokensRefreshed: (accessToken, refreshToken) => {
+        SecureStore.setItemAsync(TOKEN_KEY, accessToken);
+        SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
+        setToken(accessToken);
+      },
+      onRefreshFailed: () => {
+        clearTokens();
+      },
+    });
+
     (async () => {
-      const stored = await SecureStore.getItemAsync(TOKEN_KEY);
-      if (stored) setToken(stored);
+      const storedAccess = await SecureStore.getItemAsync(TOKEN_KEY);
+      const storedRefresh = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      if (storedRefresh) setRefreshToken(storedRefresh);
+      if (storedAccess) setToken(storedAccess);
       setIsLoading(false);
     })();
   }, []);
@@ -31,8 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       '/auth/login',
       { method: 'POST', body: { email, password } }
     );
-    await SecureStore.setItemAsync(TOKEN_KEY, data.access_token);
-    setToken(data.access_token);
+    await persistTokens(data.access_token, data.refresh_token);
   };
 
   const signUp = async (email: string, password: string, username: string) => {
@@ -46,8 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-    setToken(null);
+    await clearTokens();
   };
 
   return (
