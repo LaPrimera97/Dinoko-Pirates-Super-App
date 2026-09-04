@@ -7,9 +7,8 @@ python-dotenv==1.0.1
 pydantic==2.9.2
 pydantic-settings==2.5.2
 python-jose[cryptography]==3.3.0
-python-multipart==0.0.9
-supabase==2.7.4
 python-multipart==0.0.32
+supabase==2.7.4
 apscheduler==3.10.4
 email-validator==2.2.0
 slowapi==0.1.9
