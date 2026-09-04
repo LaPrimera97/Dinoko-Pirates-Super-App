@@ -1,14 +1,77 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { useNavigation, DrawerActions } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  StyleSheet,
+  TouchableOpacity,
+  FlatList,
+  ActivityIndicator,
+  RefreshControl,
+} from 'react-native';
+import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
+import { useAuth } from '../context/AuthContext';
+import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
+import { ApiError } from '../api/client';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
-const FILTERS = ['All', 'Recent', 'Top'] as const;
+const FILTERS: { label: string; sort: FeedSort }[] = [
+  { label: 'All', sort: 'recent' },
+  { label: 'Recent', sort: 'recent' },
+  { label: 'Top', sort: 'top' },
+];
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
+  const { token } = useAuth();
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
+
+  const loadPosts = useCallback(async (sort: FeedSort, isRefresh = false) => {
+    if (isRefresh) setIsRefreshing(true);
+    else setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getPosts(sort);
+      setPosts(data.items);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load posts.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPosts(activeSort);
+  }, [activeSort, loadPosts]);
+
+  // Refresh when the screen regains focus (e.g. after liking on detail screen)
+  useFocusEffect(
+    useCallback(() => {
+      loadPosts(activeSort);
+    }, [activeSort, loadPosts])
+  );
+
+  const handleLike = async (postId: string) => {
+    if (!token) return;
+    try {
+      const result = await toggleLike(postId, token);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, like_count: result.like_count } : p))
+      );
+    } catch {
+      // Silently ignore -- a failed like isn't worth interrupting the feed for.
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -22,15 +85,55 @@ export default function HomeScreen() {
 
       <View style={styles.filterRow}>
         {FILTERS.map((filter) => (
-          <TouchableOpacity key={filter} style={styles.filterPill}>
-            <Text style={styles.filterText}>{filter}</Text>
+          <TouchableOpacity
+            key={filter.label}
+            style={[styles.filterPill, activeFilter === filter.label && styles.filterPillActive]}
+            onPress={() => setActiveFilter(filter.label)}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                activeFilter === filter.label && styles.filterTextActive,
+              ]}
+            >
+              {filter.label}
+            </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <ScrollView style={styles.feed}>
-        <Text style={styles.placeholder}>Feed goes here</Text>
-      </ScrollView>
+      {isLoading ? (
+        <ActivityIndicator style={{ marginTop: 40 }} />
+      ) : error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : (
+        <FlatList
+          style={styles.feed}
+          data={posts}
+          keyExtractor={(item) => item.id}
+          refreshControl={
+            <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
+          }
+          ListEmptyComponent={<Text style={styles.placeholder}>No posts yet.</Text>}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.card}
+              onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
+            >
+              {item.media_url && (
+                <Image source={{ uri: item.media_url }} style={styles.cardImage} />
+              )}
+              {item.caption && <Text style={styles.caption}>{item.caption}</Text>}
+              <View style={styles.cardFooter}>
+                <TouchableOpacity onPress={() => handleLike(item.id)}>
+                  <Text style={styles.footerText}>❤️ {item.like_count}</Text>
+                </TouchableOpacity>
+                <Text style={styles.footerText}>💬 {item.comment_count}</Text>
+              </View>
+            </TouchableOpacity>
+          )}
+        />
+      )}
 
       <TouchableOpacity
         style={styles.chatPill}
@@ -59,9 +162,27 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: '#eee',
   },
+  filterPillActive: { backgroundColor: '#111' },
   filterText: { fontWeight: '500' },
-  feed: { flex: 1, padding: 16 },
+  filterTextActive: { color: '#fff' },
+  feed: { flex: 1, paddingHorizontal: 16 },
   placeholder: { color: '#888', textAlign: 'center', marginTop: 40 },
+  error: { color: '#c0392b', textAlign: 'center', marginTop: 40 },
+  card: {
+    marginBottom: 16,
+    borderRadius: 12,
+    backgroundColor: '#f5f5f5',
+    overflow: 'hidden',
+  },
+  cardImage: { width: '100%', height: 200 },
+  caption: { padding: 12, fontSize: 15 },
+  cardFooter: {
+    flexDirection: 'row',
+    gap: 16,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+  },
+  footerText: { fontSize: 14, color: '#333' },
   chatPill: {
     position: 'absolute',
     bottom: 24,
