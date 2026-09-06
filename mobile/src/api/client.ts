@@ -8,14 +8,6 @@ export class ApiError extends Error {
   }
 }
 
-type FetchOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
-  body?: unknown;
-  token?: string | null;
-};
-
-// Registered by AuthContext on mount so this module can silently refresh an
-// expired access token without importing AuthContext directly (circular).
 let refreshTokenValue: string | null = null;
 let onTokensRefreshed: ((accessToken: string, refreshToken: string) => void) | null = null;
 let onRefreshFailed: (() => void) | null = null;
@@ -32,7 +24,7 @@ export function setRefreshToken(token: string | null) {
   refreshTokenValue = token;
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(): Promise<string | null> {
   if (!refreshTokenValue) return null;
   try {
     const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -51,16 +43,18 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
-export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, token } = options;
-
+async function performRequest<T>(
+  path: string,
+  method: string,
+  body: BodyInit | undefined,
+  buildHeaders: (accessToken?: string | null) => Record<string, string>,
+  token?: string | null
+): Promise<T> {
   const doFetch = async (accessToken?: string | null) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: buildHeaders(accessToken),
+      body,
     });
     const text = await response.text();
     const data = text ? JSON.parse(text) : null;
@@ -69,8 +63,6 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   let { response, data } = await doFetch(token);
 
-  // A 401 on an authenticated call most likely means the access token
-  // expired -- try exactly one silent refresh-and-retry before giving up.
   if (!response.ok && response.status === 401 && token) {
     const newAccessToken = await refreshAccessToken();
     if (newAccessToken) {
@@ -89,4 +81,46 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   }
 
   return data as T;
+}
+
+type FetchOptions = {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  token?: string | null;
+};
+
+export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  const { method = 'GET', body, token } = options;
+  return performRequest<T>(
+    path,
+    method,
+    body ? JSON.stringify(body) : undefined,
+    (accessToken) => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      return headers;
+    },
+    token
+  );
+}
+
+type FormFetchOptions = {
+  method?: 'POST' | 'PATCH';
+  formData: FormData;
+  token?: string | null;
+};
+
+export async function apiFetchForm<T>(path: string, options: FormFetchOptions): Promise<T> {
+  const { method = 'POST', formData, token } = options;
+  return performRequest<T>(
+    path,
+    method,
+    formData,
+    (accessToken) => {
+      const headers: Record<string, string> = {};
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      return headers;
+    },
+    token
+  );
 }
