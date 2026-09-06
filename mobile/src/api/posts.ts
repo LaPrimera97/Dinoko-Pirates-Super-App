@@ -25,6 +25,10 @@ export async function getPosts(
   return apiFetch<Paginated<Post>>(`/posts?${params.toString()}`);
 }
 
+export async function getPost(postId: string): Promise<Post> {
+  return apiFetch<Post>(`/posts/${postId}`);
+}
+
 export async function toggleLike(
   postId: string,
   token: string

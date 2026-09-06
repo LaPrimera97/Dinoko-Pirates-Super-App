@@ -1,14 +1,264 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TextInput,
+  StyleSheet,
+  TouchableOpacity,
+  FlatList,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
+import type { HomeStackParamList } from '../navigation/HomeStack';
+import { useAuth } from '../context/AuthContext';
+import { getPost, toggleLike, Post } from '../api/posts';
+import { getComments, createComment, Comment } from '../api/comments';
+import { ApiError } from '../api/client';
+import ExpandableText from '../components/ExpandableText';
 
-export default function PostDetailScreen() {
+type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
+
+function CommentItem({
+  comment,
+  depth,
+  onReply,
+}: {
+  comment: Comment;
+  depth: number;
+  onReply: (comment: Comment) => void;
+}) {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Post Detail / Comments</Text>
+    <View style={{ marginLeft: depth * 16 }}>
+      <View style={styles.commentRow}>
+        <Text style={styles.commentAuthor}>
+          {comment.author_username}
+          {comment.author_type === 'admin' ? ' 🏴' : ''}
+        </Text>
+        <Text style={comment.is_deleted ? styles.commentDeleted : styles.commentContent}>
+          {comment.content}
+        </Text>
+        {!comment.is_deleted && depth === 0 && (
+          <TouchableOpacity onPress={() => onReply(comment)}>
+            <Text style={styles.replyLink}>Reply</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {comment.replies.map((reply) => (
+        <CommentItem key={reply.id} comment={reply} depth={depth + 1} onReply={onReply} />
+      ))}
     </View>
   );
 }
 
+export default function PostDetailScreen() {
+  const route = useRoute<PostDetailRouteProp>();
+  const { postId } = route.params;
+  const { token } = useAuth();
+  const insets = useSafeAreaInsets();
+
+  const [post, setPost] = useState<Post | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [imageAspectRatio, setImageAspectRatio] = useState(1);
+
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [draft, setDraft] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const inputRef = useRef<TextInput>(null);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [postData, commentData] = await Promise.all([
+        getPost(postId),
+        getComments(postId),
+      ]);
+      setPost(postData);
+      setComments(commentData.items);
+      setTotal(commentData.total);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not load this post.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [postId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const handleReply = (comment: Comment) => {
+    setReplyTo(comment);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const handleLike = async () => {
+    if (!token || !post) return;
+    try {
+      const result = await toggleLike(post.id, token);
+      setPost({ ...post, like_count: result.like_count });
+    } catch {
+      // Silently ignore -- consistent with the feed's like button.
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!token || !draft.trim() || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await createComment(postId, draft.trim(), token, replyTo?.id);
+      setDraft('');
+      setReplyTo(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not post your comment.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoading) {
+    return <ActivityIndicator style={{ marginTop: 40 }} />;
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={90}
+    >
+      <FlatList
+        style={styles.list}
+        data={comments}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={
+          <View>
+            {post?.caption && (
+              <ExpandableText text={post.caption} numberOfLines={3} style={styles.caption} />
+            )}
+            {post?.media_url && (
+              <Image
+                source={{ uri: post.media_url }}
+                style={[styles.postImage, { aspectRatio: imageAspectRatio }]}
+                resizeMode="cover"
+                onLoad={(e) => {
+                  const { width, height } = e.nativeEvent.source;
+                  if (width && height) setImageAspectRatio(width / height);
+                }}
+              />
+            )}
+            <View style={styles.postFooter}>
+              <TouchableOpacity onPress={handleLike}>
+                <Text style={styles.footerText}>❤️ {post?.like_count ?? 0}</Text>
+              </TouchableOpacity>
+              <Text style={styles.footerText}>💬 {total}</Text>
+            </View>
+            {error && <Text style={styles.error}>{error}</Text>}
+            <Text style={styles.commentsHeading}>Comments</Text>
+          </View>
+        }
+        ListEmptyComponent={<Text style={styles.placeholder}>No comments yet -- be the first.</Text>}
+        renderItem={({ item }) => (
+          <CommentItem comment={item} depth={0} onReply={handleReply} />
+        )}
+      />
+
+      <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {replyTo && (
+          <View style={styles.replyBanner}>
+            <Text style={styles.replyBannerText}>Replying to {replyTo.author_username}</Text>
+            <TouchableOpacity onPress={() => setReplyTo(null)}>
+              <Text style={styles.replyBannerCancel}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        <View style={styles.composerRow}>
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            placeholder="Add a comment..."
+            placeholderTextColor="#888"
+            value={draft}
+            onChangeText={setDraft}
+            multiline
+          />
+          <TouchableOpacity
+            style={styles.sendButton}
+            onPress={handleSubmit}
+            disabled={!draft.trim() || isSubmitting}
+          >
+            <Text style={styles.sendButtonText}>{isSubmitting ? '...' : 'Post'}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 18, fontWeight: '600' },
+  container: { flex: 1 },
+  list: { flex: 1, paddingHorizontal: 16 },
+  postImage: { width: '100%', borderRadius: 12, marginTop: 8 },
+  caption: { fontSize: 15, marginTop: 12, fontWeight: '600' },
+  postFooter: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 8 },
+  footerText: { fontSize: 14, color: '#333' },
+  commentsHeading: { fontSize: 16, fontWeight: '700', marginTop: 12, marginBottom: 8 },
+  placeholder: { color: '#888', textAlign: 'center', marginTop: 24 },
+  error: { color: '#c0392b', marginTop: 8 },
+  commentRow: {
+    backgroundColor: '#f5f5f5',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+  },
+  commentAuthor: { fontWeight: '700', fontSize: 13, marginBottom: 2 },
+  commentContent: { fontSize: 14, color: '#222' },
+  commentDeleted: { fontSize: 14, color: '#999', fontStyle: 'italic' },
+  replyLink: { fontSize: 12, color: '#666', marginTop: 4, fontWeight: '600' },
+  composer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#ddd',
+    paddingTop: 12,
+    paddingHorizontal: 12,
+    backgroundColor: '#fff',
+  },
+  replyBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#eee',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  replyBannerText: { fontSize: 12, color: '#333' },
+  replyBannerCancel: { fontSize: 14, color: '#666', paddingHorizontal: 6 },
+  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  input: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#000',
+    maxHeight: 100,
+  },
+  sendButton: {
+    backgroundColor: '#111',
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  sendButtonText: { color: '#fff', fontWeight: '600' },
 });

@@ -15,6 +15,7 @@ import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
 import { ApiError } from '../api/client';
+import ExpandableText from '../components/ExpandableText';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -23,6 +24,43 @@ const FILTERS: { label: string; sort: FeedSort }[] = [
   { label: 'Recent', sort: 'recent' },
   { label: 'Top', sort: 'top' },
 ];
+
+function PostCard({
+  post,
+  onPress,
+  onLike,
+}: {
+  post: Post;
+  onPress: () => void;
+  onLike: () => void;
+}) {
+  const [aspectRatio, setAspectRatio] = useState(1);
+
+  return (
+    <TouchableOpacity style={styles.card} onPress={onPress}>
+      {post.caption && (
+        <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
+      )}
+      {post.media_url && (
+        <Image
+          source={{ uri: post.media_url }}
+          style={[styles.cardImage, { aspectRatio }]}
+          resizeMode="cover"
+          onLoad={(e) => {
+            const { width, height } = e.nativeEvent.source;
+            if (width && height) setAspectRatio(width / height);
+          }}
+        />
+      )}
+      <View style={styles.cardFooter}>
+        <TouchableOpacity onPress={onLike}>
+          <Text style={styles.footerText}>❤️ {post.like_count}</Text>
+        </TouchableOpacity>
+        <Text style={styles.footerText}>💬 {post.comment_count}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
@@ -54,7 +92,6 @@ export default function HomeScreen() {
     loadPosts(activeSort);
   }, [activeSort, loadPosts]);
 
-  // Refresh when the screen regains focus (e.g. after liking on detail screen)
   useFocusEffect(
     useCallback(() => {
       loadPosts(activeSort);
@@ -116,21 +153,11 @@ export default function HomeScreen() {
           }
           ListEmptyComponent={<Text style={styles.placeholder}>No posts yet.</Text>}
           renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.card}
+            <PostCard
+              post={item}
               onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
-            >
-              {item.media_url && (
-                <Image source={{ uri: item.media_url }} style={styles.cardImage} />
-              )}
-              {item.caption && <Text style={styles.caption}>{item.caption}</Text>}
-              <View style={styles.cardFooter}>
-                <TouchableOpacity onPress={() => handleLike(item.id)}>
-                  <Text style={styles.footerText}>❤️ {item.like_count}</Text>
-                </TouchableOpacity>
-                <Text style={styles.footerText}>💬 {item.comment_count}</Text>
-              </View>
-            </TouchableOpacity>
+              onLike={() => handleLike(item.id)}
+            />
           )}
         />
       )}
@@ -173,14 +200,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#f5f5f5',
     overflow: 'hidden',
+    padding: 12,
   },
-  cardImage: { width: '100%', height: 200 },
-  caption: { padding: 12, fontSize: 15 },
+  caption: { fontSize: 15, marginBottom: 10 },
+  cardImage: { width: '100%', borderRadius: 8 },
   cardFooter: {
     flexDirection: 'row',
     gap: 16,
-    paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingTop: 10,
   },
   footerText: { fontSize: 14, color: '#333' },
   chatPill: {
