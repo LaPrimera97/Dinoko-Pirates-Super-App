@@ -772,3 +772,13 @@ def get_thread(
     )
     items.reverse()
     return PaginatedMessages(items=items, total=total)
+
+
+@app.get("/users/me")
+def get_my_profile(user: User = Depends(get_current_local_user)):
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "created_at": user.created_at,
+    }
