@@ -14,8 +14,11 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
+import { getStatuses, Status } from '../api/statuses';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import StatusViewer from '../components/StatusViewer';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -65,11 +68,14 @@ function PostCard({
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
   const { token } = useAuth();
+  const insets = useSafeAreaInsets();
   const [activeFilter, setActiveFilter] = useState('All');
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [viewerVisible, setViewerVisible] = useState(false);
 
   const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
 
@@ -88,6 +94,15 @@ export default function HomeScreen() {
     }
   }, []);
 
+  const loadStatuses = useCallback(async () => {
+    try {
+      const data = await getStatuses();
+      setStatuses(data);
+    } catch {
+      // Non-critical -- the feed still works without the status ring.
+    }
+  }, []);
+
   useEffect(() => {
     loadPosts(activeSort);
   }, [activeSort, loadPosts]);
@@ -95,7 +110,8 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadPosts(activeSort);
-    }, [activeSort, loadPosts])
+      loadStatuses();
+    }, [activeSort, loadPosts, loadStatuses])
   );
 
   const handleLike = async (postId: string) => {
@@ -119,6 +135,20 @@ export default function HomeScreen() {
         <Text style={styles.headerTitle}>Dinoko Pirates</Text>
         <View style={{ width: 24 }} />
       </View>
+
+      {statuses.length > 0 && (
+        <View style={styles.statusRow}>
+          <TouchableOpacity style={styles.statusBubbleWrap} onPress={() => setViewerVisible(true)}>
+            <View style={styles.statusRing}>
+              <Image
+                source={{ uri: statuses[0].media_url }}
+                style={styles.statusThumb}
+              />
+            </View>
+            <Text style={styles.statusLabel}>Dinoko Pirates</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={styles.filterRow}>
         {FILTERS.map((filter) => (
@@ -163,11 +193,17 @@ export default function HomeScreen() {
       )}
 
       <TouchableOpacity
-        style={styles.chatPill}
+        style={[styles.chatPill, { bottom: insets.bottom + 16 }]}
         onPress={() => navigation.navigate('Chat')}
       >
         <Text style={styles.chatPillText}>What's Happening?</Text>
       </TouchableOpacity>
+
+      <StatusViewer
+        statuses={statuses}
+        visible={viewerVisible}
+        onClose={() => setViewerVisible(false)}
+      />
     </View>
   );
 }
@@ -182,6 +218,20 @@ const styles = StyleSheet.create({
   },
   hamburger: { fontSize: 24 },
   headerTitle: { fontSize: 18, fontWeight: '700' },
+  statusRow: { paddingHorizontal: 16, marginBottom: 8 },
+  statusBubbleWrap: { alignItems: 'center', width: 68 },
+  statusRing: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: '#111',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 2,
+  },
+  statusThumb: { width: '100%', height: '100%', borderRadius: 26 },
+  statusLabel: { fontSize: 11, marginTop: 4, textAlign: 'center' },
   filterRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
   filterPill: {
     paddingHorizontal: 16,

@@ -1,12 +1,16 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { apiFetch, registerAuthHandlers, setRefreshToken } from '../api/client';
+import { getAdminMe } from '../api/admin';
 
 const TOKEN_KEY = 'dinoko_access_token';
 const REFRESH_TOKEN_KEY = 'dinoko_refresh_token';
 
+export type Role = 'admin' | 'user' | null;
+
 type AuthContextType = {
   token: string | null;
+  role: Role;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, username: string) => Promise<void>;
@@ -17,13 +21,20 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
+  const [role, setRole] = useState<Role>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const resolveRole = async (accessToken: string) => {
+    const admin = await getAdminMe(accessToken);
+    setRole(admin ? 'admin' : 'user');
+  };
 
   const persistTokens = async (accessToken: string, refreshToken: string) => {
     await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
     setRefreshToken(refreshToken);
     setToken(accessToken);
+    await resolveRole(accessToken);
   };
 
   const clearTokens = async () => {
@@ -31,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
     setRefreshToken(null);
     setToken(null);
+    setRole(null);
   };
 
   useEffect(() => {
@@ -52,7 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const storedAccess = await SecureStore.getItemAsync(TOKEN_KEY);
       const storedRefresh = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
       if (storedRefresh) setRefreshToken(storedRefresh);
-      if (storedAccess) setToken(storedAccess);
+      if (storedAccess) {
+        setToken(storedAccess);
+        await resolveRole(storedAccess);
+      }
       setIsLoading(false);
     })();
   }, []);
@@ -80,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ token, isLoading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ token, role, isLoading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

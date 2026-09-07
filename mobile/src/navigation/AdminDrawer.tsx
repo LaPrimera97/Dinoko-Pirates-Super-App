@@ -1,0 +1,22 @@
+import { createDrawerNavigator } from '@react-navigation/drawer';
+import AdminCreateScreen from '../screens/AdminCreateScreen';
+import AdminMessagesStack from './AdminMessagesStack';
+import SettingsScreen from '../screens/SettingsScreen';
+
+export type AdminDrawerParamList = {
+  Create: undefined;
+  Messages: undefined;
+  Settings: undefined;
+};
+
+const Drawer = createDrawerNavigator<AdminDrawerParamList>();
+
+export default function AdminDrawer() {
+  return (
+    <Drawer.Navigator screenOptions={{ headerShown: true }}>
+      <Drawer.Screen name="Create" component={AdminCreateScreen} options={{ title: 'Post / Status' }} />
+      <Drawer.Screen name="Messages" component={AdminMessagesStack} options={{ headerShown: false }} />
+      <Drawer.Screen name="Settings" component={SettingsScreen} />
+    </Drawer.Navigator>
+  );
+}

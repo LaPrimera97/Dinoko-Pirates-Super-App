@@ -1,0 +1,166 @@
+import { useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { useAuth } from '../context/AuthContext';
+import { createPost, createStatus } from '../api/admin';
+
+type Target = 'post' | 'status';
+
+export default function AdminCreateScreen() {
+  const { token } = useAuth();
+  const [target, setTarget] = useState<Target>('post');
+  const [caption, setCaption] = useState('');
+  const [image, setImage] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pickImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError('Photo library access is needed to attach an image.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setImage({
+        uri: asset.uri,
+        name: asset.fileName || `photo-${Date.now()}.jpg`,
+        mimeType: asset.mimeType || 'image/jpeg',
+      });
+    }
+  };
+
+  const submit = async () => {
+    if (!token) return;
+    if (!image) {
+      setError('An image is required.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const trimmedCaption = caption.trim() || null;
+      if (target === 'post') {
+        await createPost(token, trimmedCaption, image);
+      } else {
+        await createStatus(token, trimmedCaption, image);
+      }
+      setCaption('');
+      setImage(null);
+      Alert.alert('Success', target === 'post' ? 'Post published.' : 'Status published.');
+    } catch (e: any) {
+      setError(e.message ?? 'Something went wrong.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.toggleRow}>
+        <TouchableOpacity
+          style={[styles.toggleButton, target === 'post' && styles.toggleButtonActive]}
+          onPress={() => setTarget('post')}
+        >
+          <Text style={[styles.toggleText, target === 'post' && styles.toggleTextActive]}>Post</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.toggleButton, target === 'status' && styles.toggleButtonActive]}
+          onPress={() => setTarget('status')}
+        >
+          <Text style={[styles.toggleText, target === 'status' && styles.toggleTextActive]}>
+            Status (24h)
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity style={styles.imagePicker} onPress={pickImage}>
+        {image ? (
+          <Image source={{ uri: image.uri }} style={styles.imagePreview} />
+        ) : (
+          <Text style={styles.imagePickerText}>Tap to choose an image</Text>
+        )}
+      </TouchableOpacity>
+
+      <TextInput
+        style={styles.captionInput}
+        placeholder="Write a caption (optional)"
+        value={caption}
+        onChangeText={setCaption}
+        multiline
+      />
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <TouchableOpacity style={styles.submitButton} onPress={submit} disabled={submitting}>
+        {submitting ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.submitText}>
+            {target === 'post' ? 'Publish Post' : 'Publish Status'}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 24 },
+  toggleRow: { flexDirection: 'row', marginBottom: 20, gap: 8 },
+  toggleButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#000',
+    alignItems: 'center',
+  },
+  toggleButtonActive: { backgroundColor: '#000' },
+  toggleText: { fontWeight: '600', color: '#000' },
+  toggleTextActive: { color: '#fff' },
+  imagePicker: {
+    height: 220,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  imagePickerText: { color: '#999' },
+  imagePreview: { width: '100%', height: '100%' },
+  captionInput: {
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    padding: 12,
+    minHeight: 60,
+    marginBottom: 16,
+    textAlignVertical: 'top',
+  },
+  error: { color: '#c0392b', marginBottom: 12 },
+  submitButton: {
+    backgroundColor: '#000',
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  submitText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+});

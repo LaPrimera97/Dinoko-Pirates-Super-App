@@ -1,10 +1,11 @@
 import { View, ActivityIndicator } from 'react-native';
 import AuthStack from './AuthStack';
 import MainDrawer from './MainDrawer';
+import AdminDrawer from './AdminDrawer';
 import { useAuth } from '../context/AuthContext';
 
 export default function RootNavigator() {
-  const { token, isLoading } = useAuth();
+  const { token, role, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -14,5 +15,6 @@ export default function RootNavigator() {
     );
   }
 
-  return token ? <MainDrawer /> : <AuthStack />;
+  if (!token) return <AuthStack />;
+  return role === 'admin' ? <AdminDrawer /> : <MainDrawer />;
 }
