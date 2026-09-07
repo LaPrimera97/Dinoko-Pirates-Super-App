@@ -2,10 +2,16 @@ import { ScrollView, View, Text, StyleSheet } from 'react-native';
 
 const groundName = 'Dinoko Pirates Sports Hub';
 const groundAddress = 'Atok, Ga Selepe, Boselakgaka Section, 0749';
-const contactPhone = '';
-const contactEmail = '';
+const contactPhone = '071 446 9504';
+const contactEmail = 'briankagisokingsley@gmail.com';
 
-const upcomingEvents: { title: string; date: string; location: string }[] = [];
+const upcomingEvents: { title: string; date: string; location: string }[] = [
+  {
+    title: 'Zebra Fest - Top 32 Soccer Tournament',
+    date: '24 - 31 December',
+    location: 'Dinoko Pirates Sports Hub',
+  },
+];
 
 export default function ServicesScreen() {
   return (
