@@ -782,3 +782,45 @@ def get_my_profile(user: User = Depends(get_current_local_user)):
         "email": user.email,
         "created_at": user.created_at,
     }
+
+
+@app.get("/admin/me")
+def get_admin_me(auth=Depends(require_admin)):
+    admin = auth["admin"]
+    return {"id": admin.id, "username": admin.username}
+
+
+@app.get("/admin/threads")
+def get_admin_threads(auth=Depends(require_admin), db: Session = Depends(get_db)):
+    # One row per fan who has ever messaged the brand, with a preview of
+    # their most recent message, newest conversation first.
+    subquery = (
+        db.query(
+            Message.user_id,
+            func.max(Message.created_at).label("last_at"),
+        )
+        .group_by(Message.user_id)
+        .subquery()
+    )
+    rows = (
+        db.query(User, Message, subquery.c.last_at)
+        .join(subquery, User.id == subquery.c.user_id)
+        .join(
+            Message,
+            (Message.user_id == subquery.c.user_id)
+            & (Message.created_at == subquery.c.last_at),
+        )
+        .order_by(subquery.c.last_at.desc())
+        .all()
+    )
+    return [
+        {
+            "user_id": user.id,
+            "username": user.username,
+            "last_message": message.content,
+            "last_media_type": message.media_type,
+            "last_sender": message.sender,
+            "last_at": message.created_at,
+        }
+        for user, message, _ in rows
+    ]
