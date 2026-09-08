@@ -16,20 +16,30 @@ import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPost, toggleLike, Post } from '../api/posts';
-import { getComments, createComment, Comment } from '../api/comments';
+import { getComments, createComment, deleteComment, Comment } from '../api/comments';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
 
+function removeDeleted(comments: Comment[]): Comment[] {
+  return comments
+    .filter((c) => !c.is_deleted)
+    .map((c) => ({ ...c, replies: removeDeleted(c.replies) }));
+}
+
 function CommentItem({
   comment,
   depth,
   onReply,
+  canModerate,
+  onDelete,
 }: {
   comment: Comment;
   depth: number;
   onReply: (comment: Comment) => void;
+  canModerate: boolean;
+  onDelete: (comment: Comment) => void;
 }) {
   return (
     <View style={{ marginLeft: depth * 16 }}>
@@ -38,17 +48,29 @@ function CommentItem({
           {comment.author_username}
           {comment.author_type === 'admin' ? ' 🏴' : ''}
         </Text>
-        <Text style={comment.is_deleted ? styles.commentDeleted : styles.commentContent}>
-          {comment.content}
-        </Text>
-        {!comment.is_deleted && depth === 0 && (
-          <TouchableOpacity onPress={() => onReply(comment)}>
-            <Text style={styles.replyLink}>Reply</Text>
-          </TouchableOpacity>
-        )}
+        <Text style={styles.commentContent}>{comment.content}</Text>
+        <View style={styles.commentActions}>
+          {depth === 0 && (
+            <TouchableOpacity onPress={() => onReply(comment)}>
+              <Text style={styles.replyLink}>Reply</Text>
+            </TouchableOpacity>
+          )}
+          {canModerate && (
+            <TouchableOpacity onPress={() => onDelete(comment)}>
+              <Text style={styles.deleteLink}>Delete</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
       {comment.replies.map((reply) => (
-        <CommentItem key={reply.id} comment={reply} depth={depth + 1} onReply={onReply} />
+        <CommentItem
+          key={reply.id}
+          comment={reply}
+          depth={depth + 1}
+          onReply={onReply}
+          canModerate={canModerate}
+          onDelete={onDelete}
+        />
       ))}
     </View>
   );
@@ -57,7 +79,7 @@ function CommentItem({
 export default function PostDetailScreen() {
   const route = useRoute<PostDetailRouteProp>();
   const { postId } = route.params;
-  const { token } = useAuth();
+  const { token, role } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [post, setPost] = useState<Post | null>(null);
@@ -81,7 +103,7 @@ export default function PostDetailScreen() {
         getComments(postId),
       ]);
       setPost(postData);
-      setComments(commentData.items);
+      setComments(removeDeleted(commentData.items));
       setTotal(commentData.total);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load this post.');
@@ -99,6 +121,16 @@ export default function PostDetailScreen() {
   const handleReply = (comment: Comment) => {
     setReplyTo(comment);
     requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const handleDelete = async (comment: Comment) => {
+    if (!token) return;
+    try {
+      await deleteComment(comment.id, token);
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not delete this comment.');
+    }
   };
 
   const handleLike = async () => {
@@ -168,7 +200,13 @@ export default function PostDetailScreen() {
         }
         ListEmptyComponent={<Text style={styles.placeholder}>No comments yet -- be the first.</Text>}
         renderItem={({ item }) => (
-          <CommentItem comment={item} depth={0} onReply={handleReply} />
+          <CommentItem
+            comment={item}
+            depth={0}
+            onReply={handleReply}
+            canModerate={role === 'admin'}
+            onDelete={handleDelete}
+          />
         )}
       />
 
@@ -222,8 +260,9 @@ const styles = StyleSheet.create({
   },
   commentAuthor: { fontWeight: '700', fontSize: 13, marginBottom: 2 },
   commentContent: { fontSize: 14, color: '#222' },
-  commentDeleted: { fontSize: 14, color: '#999', fontStyle: 'italic' },
   replyLink: { fontSize: 12, color: '#666', marginTop: 4, fontWeight: '600' },
+  commentActions: { flexDirection: 'row', gap: 16, marginTop: 4 },
+  deleteLink: { fontSize: 12, color: '#c0392b', fontWeight: '600' },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#ddd',

@@ -67,7 +67,7 @@ function PostCard({
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
-  const { token } = useAuth();
+  const { token, role } = useAuth();
   const insets = useSafeAreaInsets();
   const [activeFilter, setActiveFilter] = useState('All');
   const [posts, setPosts] = useState<Post[]>([]);
@@ -192,12 +192,14 @@ export default function HomeScreen() {
         />
       )}
 
-      <TouchableOpacity
-        style={[styles.chatPill, { bottom: insets.bottom + 16 }]}
-        onPress={() => navigation.navigate('Chat')}
-      >
-        <Text style={styles.chatPillText}>What's Happening?</Text>
-      </TouchableOpacity>
+      {role !== 'admin' && (
+        <TouchableOpacity
+          style={[styles.chatPill, { bottom: insets.bottom + 16 }]}
+          onPress={() => navigation.navigate('Chat')}
+        >
+          <Text style={styles.chatPillText}>What's Happening?</Text>
+        </TouchableOpacity>
+      )}
 
       <StatusViewer
         statuses={statuses}
