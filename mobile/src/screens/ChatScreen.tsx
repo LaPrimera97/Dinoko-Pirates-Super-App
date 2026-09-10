@@ -10,9 +10,9 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Modal,
   Linking,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
@@ -30,6 +30,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { getMyThread, sendMessage, Message, Attachment } from '../api/messages';
 import { ApiError } from '../api/client';
+import { colors } from '../theme';
+
+function formatDuration(totalSeconds: number) {
+  const safeSeconds = Number.isFinite(totalSeconds) && totalSeconds > 0 ? totalSeconds : 0;
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = Math.floor(safeSeconds % 60);
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+}
 
 function VoiceBubble({ uri, isMine }: { uri: string; isMine: boolean }) {
   const player = useAudioPlayer(uri);
@@ -48,13 +56,21 @@ function VoiceBubble({ uri, isMine }: { uri: string; isMine: boolean }) {
     player.play();
   };
 
+  const progress = status.duration > 0 ? status.currentTime / status.duration : 0;
+  const displaySeconds = status.playing ? status.currentTime : status.duration;
+
   return (
-    <TouchableOpacity style={styles.voiceBubbleInner} onPress={togglePlay}>
-      <Text style={styles.voiceIcon}>{status.playing ? '⏸' : '▶️'}</Text>
-      <Text style={[styles.voiceLabel, isMine ? styles.textMine : styles.textTheirs]}>
-        Voice message
+    <View style={styles.voiceBubbleInner}>
+      <TouchableOpacity style={styles.voicePlayButton} onPress={togglePlay}>
+        <Ionicons name={status.playing ? 'pause' : 'play'} size={16} color={colors.white} />
+      </TouchableOpacity>
+      <View style={styles.voiceProgressTrack}>
+        <View style={[styles.voiceProgressFill, { width: `${Math.min(progress * 100, 100)}%` }]} />
+      </View>
+      <Text style={[styles.voiceDuration, isMine ? styles.textMine : styles.textTheirs]}>
+        {formatDuration(displaySeconds)}
       </Text>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -75,7 +91,7 @@ function MessageBubble({ message }: { message: Message }) {
             style={styles.pdfBubbleInner}
             onPress={() => Linking.openURL(message.media_url!)}
           >
-            <Text style={styles.pdfIcon}>📄</Text>
+            <Ionicons name="document-text" size={20} color={colors.textPrimary} />
             <Text style={[styles.pdfLabel, isMine && styles.textMine]}>Open PDF</Text>
           </TouchableOpacity>
         )}
@@ -208,7 +224,9 @@ export default function ChatScreen() {
       keyboardVerticalOffset={90}
     >
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator />
+        </View>
       ) : (
         <FlatList
           style={styles.list}
@@ -228,13 +246,17 @@ export default function ChatScreen() {
             {pendingAttachment.mimeType.startsWith('image/') ? (
               <Image source={{ uri: pendingAttachment.uri }} style={styles.attachmentThumb} />
             ) : (
-              <Text style={styles.attachmentPreviewLabel}>
-                {pendingAttachment.mimeType === 'application/pdf' ? '📄 ' : '🎤 '}
-                {pendingAttachment.name}
-              </Text>
+              <View style={styles.attachmentPreviewLabelRow}>
+                <Ionicons
+                  name={pendingAttachment.mimeType === 'application/pdf' ? 'document-text' : 'mic'}
+                  size={16}
+                  color={colors.textSecondary}
+                />
+                <Text style={styles.attachmentPreviewLabel}>{pendingAttachment.name}</Text>
+              </View>
             )}
             <TouchableOpacity onPress={() => setPendingAttachment(null)}>
-              <Text style={styles.attachmentRemove}>✕</Text>
+              <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
         )}
@@ -258,33 +280,35 @@ export default function ChatScreen() {
               style={styles.attachButton}
               onPress={() => setAttachMenuVisible(true)}
             >
-              <Text style={styles.attachButtonText}>+</Text>
+              <Ionicons name="add" size={22} color={colors.textSecondary} />
             </TouchableOpacity>
             <TextInput
               style={styles.input}
               placeholder="Message..."
-              placeholderTextColor="#888"
+              placeholderTextColor={colors.placeholder}
               value={draft}
               onChangeText={setDraft}
               multiline
             />
             <TouchableOpacity
-              style={styles.sendButton}
+              style={[
+                styles.sendButton,
+                (isSending || (!draft.trim() && !pendingAttachment)) && styles.sendButtonDisabled,
+              ]}
               onPress={handleSend}
               disabled={isSending || (!draft.trim() && !pendingAttachment)}
             >
-              <Text style={styles.sendButtonText}>{isSending ? '...' : 'Send'}</Text>
+              {isSending ? (
+                <ActivityIndicator size="small" color={colors.white} />
+              ) : (
+                <Ionicons name="send" size={18} color={colors.white} />
+              )}
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      <Modal
-        visible={attachMenuVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setAttachMenuVisible(false)}
-      >
+      {attachMenuVisible && (
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -292,110 +316,135 @@ export default function ChatScreen() {
         >
           <View style={[styles.attachMenu, { marginBottom: insets.bottom + 80 }]}>
             <TouchableOpacity style={styles.attachMenuItem} onPress={pickImage}>
-              <Text style={styles.attachMenuIcon}>🖼️</Text>
+              <Ionicons name="image" size={20} color={colors.textPrimary} />
               <Text style={styles.attachMenuLabel}>Photo</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.attachMenuItem} onPress={startRecording}>
-              <Text style={styles.attachMenuIcon}>🎤</Text>
+              <Ionicons name="mic" size={20} color={colors.textPrimary} />
               <Text style={styles.attachMenuLabel}>Voice note</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.attachMenuItem} onPress={pickPdf}>
-              <Text style={styles.attachMenuIcon}>📄</Text>
+              <Ionicons name="document-text" size={20} color={colors.textPrimary} />
               <Text style={styles.attachMenuLabel}>PDF</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
+      )}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  list: { flex: 1, paddingHorizontal: 16 },
-  placeholder: { color: '#888', textAlign: 'center', marginTop: 40 },
-  error: { color: '#c0392b', textAlign: 'center', marginTop: 8, marginBottom: 8 },
+  container: { flex: 1, backgroundColor: colors.chatBackground },
+  list: { flex: 1, paddingHorizontal: 16, backgroundColor: colors.chatBackground },
+  placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
+  error: { color: colors.danger, textAlign: 'center', marginTop: 8, marginBottom: 8 },
   bubbleRow: { flexDirection: 'row', marginVertical: 4 },
   bubbleRowMine: { justifyContent: 'flex-end' },
   bubbleRowTheirs: { justifyContent: 'flex-start' },
   bubble: { maxWidth: '78%', borderRadius: 16, padding: 10 },
-  bubbleMine: { backgroundColor: '#111', borderBottomRightRadius: 4 },
-  bubbleTheirs: { backgroundColor: '#f0f0f0', borderBottomLeftRadius: 4 },
-  textMine: { color: '#fff', fontSize: 15 },
-  textTheirs: { color: '#111', fontSize: 15 },
+  bubbleMine: { backgroundColor: colors.bubbleSent, borderBottomRightRadius: 4 },
+  bubbleTheirs: {
+    backgroundColor: colors.bubbleReceived,
+    borderBottomLeftRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  textMine: { color: colors.textPrimary, fontSize: 15 },
+  textTheirs: { color: colors.textPrimary, fontSize: 15 },
   imageAttachment: { width: 200, height: 200, borderRadius: 10, marginBottom: 4 },
-  voiceBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  voiceIcon: { fontSize: 20 },
-  voiceLabel: { fontSize: 14 },
+  voiceBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, minWidth: 180 },
+  voicePlayButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.whatsappGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceProgressTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(0,0,0,0.15)',
+    overflow: 'hidden',
+  },
+  voiceProgressFill: { height: '100%', backgroundColor: colors.whatsappTeal },
+  voiceDuration: { fontSize: 12 },
   pdfBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  pdfIcon: { fontSize: 20 },
-  pdfLabel: { fontSize: 14, color: '#111', textDecorationLine: 'underline' },
+  pdfLabel: { fontSize: 14, color: colors.textPrimary, textDecorationLine: 'underline' },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#ddd',
+    borderTopColor: colors.border,
     paddingTop: 10,
     paddingHorizontal: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
   },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   attachButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#eee',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  attachButtonText: { fontSize: 20, color: '#333', fontWeight: '600', marginTop: -2 },
   input: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#000',
+    color: colors.black,
     maxHeight: 100,
   },
   sendButton: {
-    backgroundColor: '#111',
+    width: 40,
+    height: 40,
     borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    backgroundColor: colors.whatsappGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sendButtonText: { color: '#fff', fontWeight: '600' },
+  sendButtonDisabled: { backgroundColor: colors.border },
   attachmentPreview: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#eee',
+    backgroundColor: colors.surface,
     borderRadius: 8,
     padding: 8,
     marginBottom: 8,
   },
   attachmentThumb: { width: 40, height: 40, borderRadius: 6 },
-  attachmentPreviewLabel: { fontSize: 13, color: '#333', flex: 1 },
-  attachmentRemove: { fontSize: 16, color: '#666', paddingHorizontal: 8 },
+  attachmentPreviewLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  attachmentPreviewLabel: { fontSize: 13, color: colors.textSecondary },
   recordingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingVertical: 8,
   },
-  recordingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#c0392b' },
-  recordingText: { flex: 1, fontSize: 14, color: '#333' },
+  recordingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
+  recordingText: { flex: 1, fontSize: 14, color: colors.textSecondary },
   recordingCancel: { paddingHorizontal: 12, paddingVertical: 8 },
-  recordingCancelText: { color: '#666', fontWeight: '600' },
+  recordingCancelText: { color: colors.textSecondary, fontWeight: '600' },
   recordingStop: {
-    backgroundColor: '#c0392b',
+    backgroundColor: colors.danger,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  recordingStopText: { color: '#fff', fontWeight: '600' },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
+  recordingStopText: { color: colors.white, fontWeight: '600' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  modalOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
   attachMenu: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     marginHorizontal: 16,
     borderRadius: 16,
     overflow: 'hidden',
@@ -407,8 +456,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#eee',
+    borderBottomColor: colors.surface,
   },
-  attachMenuIcon: { fontSize: 20 },
   attachMenuLabel: { fontSize: 15, fontWeight: '500' },
 });
