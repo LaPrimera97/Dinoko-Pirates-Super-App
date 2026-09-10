@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   Image,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   FlatList,
   ActivityIndicator,
   RefreshControl,
@@ -32,15 +33,49 @@ function PostCard({
   post,
   onPress,
   onLike,
+  onHoldStart,
+  onHoldEnd,
 }: {
   post: Post;
   onPress: () => void;
   onLike: () => void;
+  onHoldStart: () => void;
+  onHoldEnd: () => void;
 }) {
   const [aspectRatio, setAspectRatio] = useState(1);
+  const isHoldRef = useRef(false);
+
+  const handlePressIn = () => {
+    isHoldRef.current = false;
+    onHoldStart();
+  };
+
+  const handleLongPress = () => {
+    isHoldRef.current = true;
+    onLike();
+  };
+
+  const handlePressOut = () => {
+    onHoldEnd();
+  };
+
+  const handlePress = () => {
+    if (isHoldRef.current) {
+      isHoldRef.current = false;
+      return;
+    }
+    onPress();
+  };
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress}>
+    <Pressable
+      style={styles.card}
+      delayLongPress={300}
+      onPressIn={handlePressIn}
+      onLongPress={handleLongPress}
+      onPressOut={handlePressOut}
+      onPress={handlePress}
+    >
       {post.caption && (
         <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
       )}
@@ -61,7 +96,7 @@ function PostCard({
         </TouchableOpacity>
         <Text style={styles.footerText}>💬 {post.comment_count}</Text>
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -76,6 +111,7 @@ export default function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [viewerVisible, setViewerVisible] = useState(false);
+  const [feedScrollEnabled, setFeedScrollEnabled] = useState(true);
 
   const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
 
@@ -178,6 +214,8 @@ export default function HomeScreen() {
           style={styles.feed}
           data={posts}
           keyExtractor={(item) => item.id}
+          scrollEnabled={feedScrollEnabled}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
           }
@@ -187,6 +225,8 @@ export default function HomeScreen() {
               post={item}
               onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
               onLike={() => handleLike(item.id)}
+              onHoldStart={() => setFeedScrollEnabled(false)}
+              onHoldEnd={() => setFeedScrollEnabled(true)}
             />
           )}
         />

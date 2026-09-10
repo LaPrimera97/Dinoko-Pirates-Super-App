@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, View, Image, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Status } from '../api/statuses';
-
 const DURATION_MS = 5000;
-
 export default function StatusViewer({
   statuses,
   visible,
@@ -17,27 +15,34 @@ export default function StatusViewer({
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const progress = useRef(new Animated.Value(0)).current;
-
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  const pausedValueRef = useRef(0);
+  const isHoldRef = useRef(false);
   useEffect(() => {
     if (!visible) return;
     setIndex(0);
   }, [visible]);
-
-  useEffect(() => {
-    if (!visible) return;
-    progress.setValue(0);
+  const startAnimation = (fromValue: number) => {
+    progress.setValue(fromValue);
+    const remaining = DURATION_MS * (1 - fromValue);
     const anim = Animated.timing(progress, {
       toValue: 1,
-      duration: DURATION_MS,
+      duration: remaining,
       useNativeDriver: false,
     });
+    animRef.current = anim;
     anim.start(({ finished }) => {
       if (finished) goNext();
     });
-    return () => anim.stop();
+  };
+  useEffect(() => {
+    if (!visible) return;
+    startAnimation(0);
+    return () => {
+      animRef.current?.stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, index]);
-
   const goNext = () => {
     if (index < statuses.length - 1) {
       setIndex((i) => i + 1);
@@ -45,19 +50,40 @@ export default function StatusViewer({
       onClose();
     }
   };
-
   const goPrev = () => {
     if (index > 0) setIndex((i) => i - 1);
   };
-
+  const handlePressIn = () => {
+    isHoldRef.current = false;
+  };
+  const handleLongPress = () => {
+    isHoldRef.current = true;
+    progress.stopAnimation((value) => {
+      pausedValueRef.current = value;
+    });
+  };
+  const handlePressOut = () => {
+    if (isHoldRef.current) {
+      startAnimation(pausedValueRef.current);
+    }
+  };
+  const handlePress = (direction: 'prev' | 'next') => {
+    if (isHoldRef.current) {
+      isHoldRef.current = false;
+      return;
+    }
+    if (direction === 'prev') {
+      goPrev();
+    } else {
+      goNext();
+    }
+  };
   if (!visible || statuses.length === 0) return null;
   const current = statuses[index];
-
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.container}>
         <Image source={{ uri: current.media_url }} style={styles.image} resizeMode="contain" />
-
         <View style={[styles.progressRow, { top: insets.top + 8 }]}>
           {statuses.map((_, i) => (
             <View key={i} style={styles.progressTrack}>
@@ -80,29 +106,39 @@ export default function StatusViewer({
             </View>
           ))}
         </View>
-
         <TouchableOpacity
           style={[styles.closeButton, { top: insets.top + 20 }]}
           onPress={onClose}
         >
           <Text style={styles.closeText}>✕</Text>
         </TouchableOpacity>
-
         {current.caption ? (
           <View style={[styles.captionBox, { bottom: insets.bottom + 24 }]}>
             <Text style={styles.captionText}>{current.caption}</Text>
           </View>
         ) : null}
-
         <View style={styles.tapZones}>
-          <TouchableOpacity style={styles.tapZone} onPress={goPrev} />
-          <TouchableOpacity style={styles.tapZone} onPress={goNext} />
+          <Pressable
+            style={styles.tapZone}
+            delayLongPress={200}
+            onPressIn={handlePressIn}
+            onLongPress={handleLongPress}
+            onPressOut={handlePressOut}
+            onPress={() => handlePress('prev')}
+          />
+          <Pressable
+            style={styles.tapZone}
+            delayLongPress={200}
+            onPressIn={handlePressIn}
+            onLongPress={handleLongPress}
+            onPressOut={handlePressOut}
+            onPress={() => handlePress('next')}
+          />
         </View>
       </View>
     </Modal>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   image: { flex: 1, width: '100%' },

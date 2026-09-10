@@ -1,10 +1,8 @@
 import { ScrollView, View, Text, StyleSheet } from 'react-native';
-
 const groundName = 'Dinoko Pirates Sports Hub';
 const groundAddress = 'Atok, Ga Selepe, Boselakgaka Section, 0749';
 const contactPhone = '071 446 9504';
 const contactEmail = 'briankagisokingsley@gmail.com';
-
 const upcomingEvents: { title: string; date: string; location: string }[] = [
   {
     title: 'Zebra Fest - Top 32 Soccer Tournament',
@@ -12,8 +10,7 @@ const upcomingEvents: { title: string; date: string; location: string }[] = [
     location: 'Dinoko Pirates Sports Hub',
   },
 ];
-
-export default function ServicesScreen() {
+export default function EventsScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.sectionTitle}>Upcoming Events</Text>
@@ -28,18 +25,15 @@ export default function ServicesScreen() {
           </View>
         ))
       )}
-
       <Text style={styles.sectionTitle}>Home Ground</Text>
       <Text style={styles.infoText}>{groundName}</Text>
       <Text style={styles.infoText}>{groundAddress}</Text>
-
       <Text style={styles.sectionTitle}>Contact</Text>
       <Text style={styles.infoText}>{contactPhone || 'Not set'}</Text>
       <Text style={styles.infoText}>{contactEmail || 'Not set'}</Text>
     </ScrollView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { padding: 24 },
   sectionTitle: { fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8 },
