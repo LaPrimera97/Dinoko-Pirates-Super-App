@@ -8,20 +8,41 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { getThreads, Thread } from '../api/admin';
 import type { AdminMessagesStackParamList } from '../navigation/AdminMessagesStack';
+import { colors } from '../theme';
 
 type Nav = NativeStackNavigationProp<AdminMessagesStackParamList, 'ThreadList'>;
 
-function previewText(thread: Thread): string {
-  if (thread.last_media_type === 'image') return '📷 Photo';
-  if (thread.last_media_type === 'voice') return '🎤 Voice message';
-  if (thread.last_media_type === 'pdf') return '📄 PDF';
-  return thread.last_message ?? '';
+function ThreadPreview({ thread }: { thread: Thread }) {
+  const prefix = thread.last_sender === 'admin' ? 'You: ' : '';
+
+  if (thread.last_media_type === 'image' || thread.last_media_type === 'voice' || thread.last_media_type === 'pdf') {
+    const iconName =
+      thread.last_media_type === 'image' ? 'image' : thread.last_media_type === 'voice' ? 'mic' : 'document-text';
+    const label = thread.last_media_type === 'image' ? 'Photo' : thread.last_media_type === 'voice' ? 'Voice message' : 'PDF';
+    return (
+      <View style={styles.previewRow}>
+        {prefix ? <Text style={styles.preview}>{prefix}</Text> : null}
+        <Ionicons name={iconName} size={14} color={colors.textSecondary} style={styles.previewIcon} />
+        <Text style={styles.preview} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <Text style={styles.preview} numberOfLines={1}>
+      {prefix}
+      {thread.last_message ?? ''}
+    </Text>
+  );
 }
 
 export default function AdminMessagesScreen() {
@@ -83,10 +104,7 @@ export default function AdminMessagesScreen() {
           </View>
           <View style={styles.rowText}>
             <Text style={styles.username}>{item.username}</Text>
-            <Text style={styles.preview} numberOfLines={1}>
-              {item.last_sender === 'admin' ? 'You: ' : ''}
-              {previewText(item)}
-            </Text>
+            <ThreadPreview thread={item} />
           </View>
         </TouchableOpacity>
       )}
@@ -96,26 +114,28 @@ export default function AdminMessagesScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 48 },
-  emptyText: { color: '#999' },
+  emptyText: { color: colors.placeholder },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#eee',
+    borderBottomColor: colors.border,
   },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#000',
+    backgroundColor: colors.black,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  avatarInitial: { color: '#fff', fontWeight: '700' },
+  avatarInitial: { color: colors.white, fontWeight: '700' },
   rowText: { flex: 1 },
   username: { fontWeight: '600', fontSize: 15 },
-  preview: { color: '#666', fontSize: 13, marginTop: 2 },
+  preview: { color: colors.textSecondary, fontSize: 13 },
+  previewRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 4 },
+  previewIcon: { marginTop: 1 },
 });
