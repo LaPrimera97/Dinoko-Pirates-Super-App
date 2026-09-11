@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Status } from '../api/statuses';
+import { colors } from '../theme';
 const DURATION_MS = 5000;
 export default function StatusViewer({
   statuses,
@@ -110,7 +112,7 @@ export default function StatusViewer({
           style={[styles.closeButton, { top: insets.top + 20 }]}
           onPress={onClose}
         >
-          <Text style={styles.closeText}>✕</Text>
+          <Ionicons name="close" size={22} color={colors.white} />
         </TouchableOpacity>
         {current.caption ? (
           <View style={[styles.captionBox, { bottom: insets.bottom + 24 }]}>
@@ -158,7 +160,6 @@ const styles = StyleSheet.create({
   },
   progressFill: { height: '100%', backgroundColor: '#fff' },
   closeButton: { position: 'absolute', right: 16, zIndex: 2 },
-  closeText: { color: '#fff', fontSize: 22, fontWeight: '700' },
   captionBox: {
     position: 'absolute',
     left: 16,

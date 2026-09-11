@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
@@ -20,6 +21,7 @@ import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
+import { colors } from '../theme';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -91,10 +93,14 @@ function PostCard({
         />
       )}
       <View style={styles.cardFooter}>
-        <TouchableOpacity onPress={onLike}>
-          <Text style={styles.footerText}>❤️ {post.like_count}</Text>
+        <TouchableOpacity style={styles.footerItem} onPress={onLike}>
+          <Ionicons name="heart" size={16} color={colors.like} />
+          <Text style={styles.footerText}>{post.like_count}</Text>
         </TouchableOpacity>
-        <Text style={styles.footerText}>💬 {post.comment_count}</Text>
+        <View style={styles.footerItem}>
+          <Ionicons name="chatbubble-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.footerText}>{post.comment_count}</Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -166,7 +172,7 @@ export default function HomeScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.dispatch(DrawerActions.openDrawer())}>
-          <Text style={styles.hamburger}>☰</Text>
+          <Ionicons name="menu" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Dinoko Pirates</Text>
         <View style={{ width: 24 }} />
@@ -258,7 +264,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 16,
   },
-  hamburger: { fontSize: 24 },
   headerTitle: { fontSize: 18, fontWeight: '700' },
   statusRow: { paddingHorizontal: 16, marginBottom: 8 },
   statusBubbleWrap: { alignItems: 'center', width: 68 },
@@ -267,7 +272,7 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 30,
     borderWidth: 2,
-    borderColor: '#111',
+    borderColor: colors.black,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 2,
@@ -279,18 +284,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: '#eee',
+    backgroundColor: colors.surface,
   },
-  filterPillActive: { backgroundColor: '#111' },
+  filterPillActive: { backgroundColor: colors.black },
   filterText: { fontWeight: '500' },
-  filterTextActive: { color: '#fff' },
+  filterTextActive: { color: colors.white },
   feed: { flex: 1, paddingHorizontal: 16 },
-  placeholder: { color: '#888', textAlign: 'center', marginTop: 40 },
-  error: { color: '#c0392b', textAlign: 'center', marginTop: 40 },
+  placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
+  error: { color: colors.danger, textAlign: 'center', marginTop: 40 },
   card: {
     marginBottom: 16,
     borderRadius: 12,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.surface,
     overflow: 'hidden',
     padding: 12,
   },
@@ -301,15 +306,16 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingTop: 10,
   },
-  footerText: { fontSize: 14, color: '#333' },
+  footerItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  footerText: { fontSize: 14, color: colors.textSecondary },
   chatPill: {
     position: 'absolute',
     bottom: 24,
     alignSelf: 'center',
-    backgroundColor: '#111',
+    backgroundColor: colors.black,
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 30,
   },
-  chatPillText: { color: '#fff', fontWeight: '600' },
+  chatPillText: { color: colors.white, fontWeight: '600' },
 });

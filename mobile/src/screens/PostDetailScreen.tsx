@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
@@ -19,6 +20,7 @@ import { getPost, toggleLike, Post } from '../api/posts';
 import { getComments, createComment, deleteComment, Comment } from '../api/comments';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
+import { colors } from '../theme';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
 
@@ -44,10 +46,12 @@ function CommentItem({
   return (
     <View style={{ marginLeft: depth * 16 }}>
       <View style={styles.commentRow}>
-        <Text style={styles.commentAuthor}>
-          {comment.author_username}
-          {comment.author_type === 'admin' ? ' 🏴' : ''}
-        </Text>
+        <View style={styles.commentAuthorRow}>
+          <Text style={styles.commentAuthor}>{comment.author_username}</Text>
+          {comment.author_type === 'admin' && (
+            <Ionicons name="shield-checkmark" size={12} color={colors.textPrimary} />
+          )}
+        </View>
         <Text style={styles.commentContent}>{comment.content}</Text>
         <View style={styles.commentActions}>
           {depth === 0 && (
@@ -189,10 +193,14 @@ export default function PostDetailScreen() {
               />
             )}
             <View style={styles.postFooter}>
-              <TouchableOpacity onPress={handleLike}>
-                <Text style={styles.footerText}>❤️ {post?.like_count ?? 0}</Text>
+              <TouchableOpacity style={styles.footerItem} onPress={handleLike}>
+                <Ionicons name="heart" size={18} color={colors.like} />
+                <Text style={styles.footerText}>{post?.like_count ?? 0}</Text>
               </TouchableOpacity>
-              <Text style={styles.footerText}>💬 {total}</Text>
+              <View style={styles.footerItem}>
+                <Ionicons name="chatbubble-outline" size={18} color={colors.textSecondary} />
+                <Text style={styles.footerText}>{total}</Text>
+              </View>
             </View>
             {error && <Text style={styles.error}>{error}</Text>}
             <Text style={styles.commentsHeading}>Comments</Text>
@@ -215,7 +223,7 @@ export default function PostDetailScreen() {
           <View style={styles.replyBanner}>
             <Text style={styles.replyBannerText}>Replying to {replyTo.author_username}</Text>
             <TouchableOpacity onPress={() => setReplyTo(null)}>
-              <Text style={styles.replyBannerCancel}>✕</Text>
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
         )}
@@ -224,7 +232,7 @@ export default function PostDetailScreen() {
             ref={inputRef}
             style={styles.input}
             placeholder="Add a comment..."
-            placeholderTextColor="#888"
+            placeholderTextColor={colors.placeholder}
             value={draft}
             onChangeText={setDraft}
             multiline
@@ -248,56 +256,57 @@ const styles = StyleSheet.create({
   postImage: { width: '100%', borderRadius: 12, marginTop: 8 },
   caption: { fontSize: 15, marginTop: 12, fontWeight: '600' },
   postFooter: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 8 },
-  footerText: { fontSize: 14, color: '#333' },
+  footerItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  footerText: { fontSize: 14, color: colors.textSecondary },
   commentsHeading: { fontSize: 16, fontWeight: '700', marginTop: 12, marginBottom: 8 },
-  placeholder: { color: '#888', textAlign: 'center', marginTop: 24 },
-  error: { color: '#c0392b', marginTop: 8 },
+  placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 24 },
+  error: { color: colors.danger, marginTop: 8 },
   commentRow: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 10,
     marginBottom: 8,
   },
-  commentAuthor: { fontWeight: '700', fontSize: 13, marginBottom: 2 },
-  commentContent: { fontSize: 14, color: '#222' },
-  replyLink: { fontSize: 12, color: '#666', marginTop: 4, fontWeight: '600' },
+  commentAuthorRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 },
+  commentAuthor: { fontWeight: '700', fontSize: 13 },
+  commentContent: { fontSize: 14, color: colors.textPrimary },
+  replyLink: { fontSize: 12, color: colors.textSecondary, marginTop: 4, fontWeight: '600' },
   commentActions: { flexDirection: 'row', gap: 16, marginTop: 4 },
-  deleteLink: { fontSize: 12, color: '#c0392b', fontWeight: '600' },
+  deleteLink: { fontSize: 12, color: colors.danger, fontWeight: '600' },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#ddd',
+    borderTopColor: colors.border,
     paddingTop: 12,
     paddingHorizontal: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
   },
   replyBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#eee',
+    backgroundColor: colors.surface,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginBottom: 8,
   },
-  replyBannerText: { fontSize: 12, color: '#333' },
-  replyBannerCancel: { fontSize: 14, color: '#666', paddingHorizontal: 6 },
+  replyBannerText: { fontSize: 12, color: colors.textPrimary },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 14,
-    color: '#000',
+    color: colors.black,
     maxHeight: 100,
   },
   sendButton: {
-    backgroundColor: '#111',
+    backgroundColor: colors.black,
     borderRadius: 20,
     paddingHorizontal: 18,
     paddingVertical: 10,
   },
-  sendButtonText: { color: '#fff', fontWeight: '600' },
+  sendButtonText: { color: colors.white, fontWeight: '600' },
 });
