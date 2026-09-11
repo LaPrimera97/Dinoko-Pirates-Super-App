@@ -9,6 +9,7 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
+  Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
@@ -30,6 +31,10 @@ const FILTERS: { label: string; sort: FeedSort }[] = [
   { label: 'Recent', sort: 'recent' },
   { label: 'Top', sort: 'top' },
 ];
+
+function pluralize(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
 
 function PostCard({
   post,
@@ -69,6 +74,18 @@ function PostCard({
     onPress();
   };
 
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: post.caption
+          ? `${post.caption}\n\n${post.media_url ?? ''}`.trim()
+          : post.media_url ?? 'Check out this post from Dinoko Pirates',
+      });
+    } catch {
+      // Share sheet dismissed/cancelled -- nothing to do.
+    }
+  };
+
   return (
     <Pressable
       style={styles.card}
@@ -92,15 +109,37 @@ function PostCard({
           }}
         />
       )}
-      <View style={styles.cardFooter}>
-        <TouchableOpacity style={styles.footerItem} onPress={onLike}>
-          <Ionicons name="heart" size={16} color={colors.like} />
-          <Text style={styles.footerText}>{post.like_count}</Text>
-        </TouchableOpacity>
-        <View style={styles.footerItem}>
-          <Ionicons name="chatbubble-outline" size={16} color={colors.textSecondary} />
-          <Text style={styles.footerText}>{post.comment_count}</Text>
+      {(post.like_count > 0 || post.comment_count > 0) && (
+        <View style={styles.statsRow}>
+          {post.like_count > 0 ? (
+            <View style={styles.statsLeft}>
+              <Ionicons name="heart" size={14} color={colors.like} />
+              <Text style={styles.statsText}>{pluralize(post.like_count, 'like')}</Text>
+            </View>
+          ) : (
+            <View />
+          )}
+          {post.comment_count > 0 && (
+            <Text style={styles.statsText}>{pluralize(post.comment_count, 'comment')}</Text>
+          )}
         </View>
+      )}
+      <View style={styles.divider} />
+      <View style={styles.actionBar}>
+        <TouchableOpacity style={styles.actionButton} onPress={onLike}>
+          <Ionicons name="heart-outline" size={20} color={colors.textSecondary} />
+          <Text style={styles.actionText}>Like</Text>
+        </TouchableOpacity>
+        <View style={styles.actionDivider} />
+        <TouchableOpacity style={styles.actionButton} onPress={onPress}>
+          <Ionicons name="chatbubble-outline" size={20} color={colors.textSecondary} />
+          <Text style={styles.actionText}>Comment</Text>
+        </TouchableOpacity>
+        <View style={styles.actionDivider} />
+        <TouchableOpacity style={styles.actionButton} onPress={handleShare}>
+          <Ionicons name="arrow-redo-outline" size={20} color={colors.textSecondary} />
+          <Text style={styles.actionText}>Share</Text>
+        </TouchableOpacity>
       </View>
     </Pressable>
   );
@@ -257,15 +296,16 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: colors.surface },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
+    backgroundColor: colors.white,
   },
   headerTitle: { fontSize: 18, fontWeight: '700' },
-  statusRow: { paddingHorizontal: 16, marginBottom: 8 },
+  statusRow: { paddingHorizontal: 16, marginBottom: 8, backgroundColor: colors.white, paddingTop: 8 },
   statusBubbleWrap: { alignItems: 'center', width: 68 },
   statusRing: {
     width: 60,
@@ -279,35 +319,59 @@ const styles = StyleSheet.create({
   },
   statusThumb: { width: '100%', height: '100%', borderRadius: 26 },
   statusLabel: { fontSize: 11, marginTop: 4, textAlign: 'center' },
-  filterRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
+  filterRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    gap: 8,
+    marginBottom: 8,
+    backgroundColor: colors.white,
+    paddingBottom: 12,
+  },
   filterPill: {
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  filterPillActive: { backgroundColor: colors.black },
+  filterPillActive: { backgroundColor: colors.black, borderColor: colors.black },
   filterText: { fontWeight: '500' },
   filterTextActive: { color: colors.white },
-  feed: { flex: 1, paddingHorizontal: 16 },
+  feed: { flex: 1 },
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
   error: { color: colors.danger, textAlign: 'center', marginTop: 40 },
   card: {
-    marginBottom: 16,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
+    marginBottom: 8,
+    backgroundColor: colors.white,
     overflow: 'hidden',
-    padding: 12,
   },
-  caption: { fontSize: 15, marginBottom: 10 },
-  cardImage: { width: '100%', borderRadius: 8 },
-  cardFooter: {
+  caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10 },
+  cardImage: { width: '100%' },
+  statsRow: {
     flexDirection: 'row',
-    gap: 16,
-    paddingTop: 10,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  footerItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  footerText: { fontSize: 14, color: colors.textSecondary },
+  statsLeft: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statsText: { fontSize: 13, color: colors.textSecondary },
+  divider: { height: 1, backgroundColor: colors.border, marginHorizontal: 12 },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  actionDivider: { width: 1, backgroundColor: colors.border, marginVertical: 8 },
+  actionText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
   chatPill: {
     position: 'absolute',
     bottom: 24,

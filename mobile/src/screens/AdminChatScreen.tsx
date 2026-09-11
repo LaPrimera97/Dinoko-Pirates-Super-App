@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
   },
   recordingStopText: { color: colors.white, fontWeight: '600' },
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.3)',
   },
