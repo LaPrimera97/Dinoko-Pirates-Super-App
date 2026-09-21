@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 from app.database import get_db
 from app.models import User, Admin, Post, Like, Comment, Status, Message
-from app.auth import require_auth, require_admin
+from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -281,13 +281,33 @@ def _upload_post_image(file: UploadFile):
 class PostOut(BaseModel):
     id: uuid.UUID
     admin_id: uuid.UUID
+    admin_username: Optional[str] = None
+    admin_avatar_url: Optional[str] = None
     caption: Optional[str]
     media_url: Optional[str]
     like_count: int
     comment_count: int
+    created_at: datetime
+    liked: bool = False
 
     class Config:
         from_attributes = True
+
+
+def _serialize_post(post: Post, liked_post_ids: set) -> PostOut:
+    admin = post.admin
+    return PostOut(
+        id=post.id,
+        admin_id=post.admin_id,
+        admin_username=admin.username if admin else None,
+        admin_avatar_url=admin.avatar_url if admin else None,
+        caption=post.caption,
+        media_url=post.media_url,
+        like_count=post.like_count,
+        comment_count=post.comment_count,
+        created_at=post.created_at,
+        liked=post.id in liked_post_ids,
+    )
 
 
 class PaginatedPosts(BaseModel):
@@ -319,7 +339,21 @@ def create_post(
     db.add(post)
     db.commit()
     db.refresh(post)
-    return post
+    return _serialize_post(post, set())
+
+
+def _liked_post_ids(db: Session, auth, post_ids) -> set:
+    if not auth or not post_ids:
+        return set()
+    user = db.query(User).filter(User.auth_uid == auth["user"].id).first()
+    if not user:
+        return set()
+    rows = (
+        db.query(Like.post_id)
+        .filter(Like.user_id == user.id, Like.post_id.in_(post_ids))
+        .all()
+    )
+    return {row[0] for row in rows}
 
 
 @app.get("/posts", response_model=PaginatedPosts)
@@ -329,6 +363,7 @@ def list_posts(
     sort: str = Query("recent", pattern="^(recent|top)$"),
     search: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(get_db),
+    auth=Depends(optional_auth),
 ):
     query = db.query(Post)
 
@@ -342,15 +377,17 @@ def list_posts(
 
     total = query.count()
     items = query.offset(skip).limit(limit).all()
-    return PaginatedPosts(items=items, total=total)
+    liked_ids = _liked_post_ids(db, auth, [p.id for p in items])
+    return PaginatedPosts(items=[_serialize_post(p, liked_ids) for p in items], total=total)
 
 
 @app.get("/posts/{post_id}", response_model=PostOut)
-def get_post(post_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_post(post_id: uuid.UUID, db: Session = Depends(get_db), auth=Depends(optional_auth)):
     post = db.query(Post).filter(Post.id == post_id).first()
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
-    return post
+    liked_ids = _liked_post_ids(db, auth, [post.id])
+    return _serialize_post(post, liked_ids)
 
 
 @app.delete("/posts/{post_id}", status_code=204)

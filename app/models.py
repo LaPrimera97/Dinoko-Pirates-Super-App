@@ -1,10 +1,11 @@
-import uuid
+﻿import uuid
 from datetime import datetime, timedelta
 from sqlalchemy import (
     Column, String, Text, DateTime, Integer, ForeignKey,
     UniqueConstraint, CheckConstraint, Boolean
 )
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship
 from app.database import Base
 
 
@@ -14,6 +15,7 @@ class User(Base):
     username = Column(String, unique=True, nullable=False, index=True)
     email = Column(String, unique=True, nullable=False)
     auth_uid = Column(String, unique=True, nullable=True)  # links to Supabase Auth user id
+    avatar_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -22,6 +24,7 @@ class Admin(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username = Column(String, unique=True, nullable=False)
     auth_uid = Column(String, unique=True, nullable=True)
+    avatar_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -34,6 +37,8 @@ class Post(Base):
     like_count = Column(Integer, default=0)
     comment_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    admin = relationship("Admin")
 
 
 class Like(Base):

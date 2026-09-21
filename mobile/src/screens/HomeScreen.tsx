@@ -23,6 +23,7 @@ import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
 import { colors } from '../theme';
+import { formatRelativeTime } from '../utils/time';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -95,6 +96,19 @@ function PostCard({
       onPressOut={handlePressOut}
       onPress={handlePress}
     >
+      <View style={styles.postHeader}>
+        {post.admin_avatar_url ? (
+          <Image source={{ uri: post.admin_avatar_url }} style={styles.avatar} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarPlaceholder]}>
+            <Ionicons name="person" size={18} color={colors.white} />
+          </View>
+        )}
+        <View>
+          <Text style={styles.postAuthor}>{post.admin_username ?? 'Dinoko Pirates'}</Text>
+          <Text style={styles.postTime}>{formatRelativeTime(post.created_at)}</Text>
+        </View>
+      </View>
       {post.caption && (
         <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
       )}
@@ -127,8 +141,12 @@ function PostCard({
       <View style={styles.divider} />
       <View style={styles.actionBar}>
         <TouchableOpacity style={styles.actionButton} onPress={onLike}>
-          <Ionicons name="heart-outline" size={20} color={colors.textSecondary} />
-          <Text style={styles.actionText}>Like</Text>
+          <Ionicons
+            name={post.liked ? 'heart' : 'heart-outline'}
+            size={20}
+            color={post.liked ? colors.like : colors.textSecondary}
+          />
+          <Text style={[styles.actionText, post.liked && styles.actionTextLiked]}>Like</Text>
         </TouchableOpacity>
         <View style={styles.actionDivider} />
         <TouchableOpacity style={styles.actionButton} onPress={onPress}>
@@ -165,7 +183,7 @@ export default function HomeScreen() {
     else setIsLoading(true);
     setError(null);
     try {
-      const data = await getPosts(sort);
+      const data = await getPosts(sort, undefined, token);
       setPosts(data.items);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load posts.');
@@ -173,7 +191,7 @@ export default function HomeScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [token]);
 
   const loadStatuses = useCallback(async () => {
     try {
@@ -346,7 +364,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     overflow: 'hidden',
   },
-  caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10 },
+  postHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+  },
+  avatar: { width: 36, height: 36, borderRadius: 18 },
+  avatarPlaceholder: { backgroundColor: colors.black, alignItems: 'center', justifyContent: 'center' },
+  postAuthor: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  postTime: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
+  caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 },
   cardImage: { width: '100%' },
   statsRow: {
     flexDirection: 'row',
@@ -372,6 +401,7 @@ const styles = StyleSheet.create({
   },
   actionDivider: { width: 1, backgroundColor: colors.border, marginVertical: 8 },
   actionText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  actionTextLiked: { color: colors.like },
   chatPill: {
     position: 'absolute',
     bottom: 24,

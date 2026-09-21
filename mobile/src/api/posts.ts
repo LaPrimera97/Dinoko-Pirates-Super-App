@@ -1,12 +1,16 @@
-import { apiFetch } from './client';
+﻿import { apiFetch } from './client';
 
 export type Post = {
   id: string;
   admin_id: string;
+  admin_username: string | null;
+  admin_avatar_url: string | null;
   caption: string | null;
   media_url: string | null;
   like_count: number;
   comment_count: number;
+  created_at: string;
+  liked: boolean;
 };
 
 export type Paginated<T> = {
@@ -18,15 +22,16 @@ export type FeedSort = 'recent' | 'top';
 
 export async function getPosts(
   sort: FeedSort = 'recent',
-  search?: string
+  search?: string,
+  token?: string | null
 ): Promise<Paginated<Post>> {
   const params = new URLSearchParams({ sort });
   if (search) params.set('search', search);
-  return apiFetch<Paginated<Post>>(`/posts?${params.toString()}`);
+  return apiFetch<Paginated<Post>>(`/posts?${params.toString()}`, { token });
 }
 
-export async function getPost(postId: string): Promise<Post> {
-  return apiFetch<Post>(`/posts/${postId}`);
+export async function getPost(postId: string, token?: string | null): Promise<Post> {
+  return apiFetch<Post>(`/posts/${postId}`, { token });
 }
 
 export async function toggleLike(
