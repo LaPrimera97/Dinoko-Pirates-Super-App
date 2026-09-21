@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from supabase import create_client, Client
 from dotenv import load_dotenv
+import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -446,6 +447,41 @@ def toggle_like(
     return {"liked": liked, "like_count": post.like_count}
 
 
+# ---------- Push Notifications ----------
+
+def _send_push_notification(db: Session, user_id: uuid.UUID, title: str, body: str):
+    token_row = db.query(PushToken).filter(PushToken.user_id == user_id).first()
+    if not token_row:
+        return
+    try:
+        httpx.post(
+            "https://exp.host/--/api/v2/push/send",
+            json={"to": token_row.token, "title": title, "body": body, "sound": "default"},
+            timeout=5.0,
+        )
+    except Exception:
+        logging.warning("Failed to send push notification to user %s", user_id)
+
+
+class PushTokenIn(BaseModel):
+    token: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/users/me/push-token", status_code=204)
+def register_push_token(
+    body: PushTokenIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    existing = db.query(PushToken).filter(PushToken.user_id == current_user.id).first()
+    if existing:
+        existing.token = body.token
+    else:
+        db.add(PushToken(user_id=current_user.id, token=body.token))
+    db.commit()
+    return
+
+
 # ---------- Comments ----------
 
 class CommentCreate(BaseModel):
@@ -517,6 +553,10 @@ def create_comment(
     post.comment_count = (post.comment_count or 0) + 1
     db.commit()
     db.refresh(comment)
+
+    if actor["kind"] == "admin" and body.parent_comment_id and parent.user_id:
+        preview = body.content if len(body.content) <= 100 else body.content[:97] + "..."
+        _send_push_notification(db, parent.user_id, "Dinoko Pirates replied to your comment", preview)
 
     return CommentOut(
         id=comment.id,
@@ -762,6 +802,13 @@ def send_message(
     db.add(message)
     db.commit()
     db.refresh(message)
+
+    if sender == "admin":
+        preview = content if content else "Sent an attachment"
+        if len(preview) > 100:
+            preview = preview[:97] + "..."
+        _send_push_notification(db, target_user_id, "New message from Dinoko Pirates", preview)
+
     return message
 
 
