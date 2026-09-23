@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPost, toggleLike, Post } from '../api/posts';
 import { getComments, createComment, deleteComment, Comment } from '../api/comments';
+import { reportPost, reportComment } from '../api/reports';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { colors } from '../theme';
@@ -36,12 +38,16 @@ function CommentItem({
   onReply,
   canModerate,
   onDelete,
+  canReport,
+  onReport,
 }: {
   comment: Comment;
   depth: number;
   onReply: (comment: Comment) => void;
   canModerate: boolean;
   onDelete: (comment: Comment) => void;
+  canReport: boolean;
+  onReport: (comment: Comment) => void;
 }) {
   return (
     <View style={{ marginLeft: depth * 16 }}>
@@ -64,6 +70,11 @@ function CommentItem({
               <Text style={styles.deleteLink}>Delete</Text>
             </TouchableOpacity>
           )}
+          {canReport && (
+            <TouchableOpacity onPress={() => onReport(comment)}>
+              <Text style={styles.replyLink}>Report</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
       {comment.replies.map((reply) => (
@@ -74,6 +85,8 @@ function CommentItem({
           onReply={onReply}
           canModerate={canModerate}
           onDelete={onDelete}
+          canReport={canReport}
+          onReport={onReport}
         />
       ))}
     </View>
@@ -135,6 +148,44 @@ export default function PostDetailScreen() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not delete this comment.');
     }
+  };
+
+  const handleReportComment = (comment: Comment) => {
+    if (!token) return;
+    Alert.alert('Report this comment?', 'Our team will review it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await reportComment(comment.id, undefined, token);
+            Alert.alert('Thanks', 'We will review your report.');
+          } catch {
+            Alert.alert('Error', 'Could not submit your report. Please try again.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleReportPost = () => {
+    if (!token || !post) return;
+    Alert.alert('Report this post?', 'Our team will review it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Report',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await reportPost(post.id, undefined, token);
+            Alert.alert('Thanks', 'We will review your report.');
+          } catch {
+            Alert.alert('Error', 'Could not submit your report. Please try again.');
+          }
+        },
+      },
+    ]);
   };
 
   const handleLike = async () => {
@@ -201,6 +252,12 @@ export default function PostDetailScreen() {
                 <Ionicons name="chatbubble-outline" size={18} color={colors.textSecondary} />
                 <Text style={styles.footerText}>{total}</Text>
               </View>
+              {role !== 'admin' && (
+                <TouchableOpacity style={styles.footerItem} onPress={handleReportPost}>
+                  <Ionicons name="flag-outline" size={18} color={colors.textSecondary} />
+                  <Text style={styles.footerText}>Report</Text>
+                </TouchableOpacity>
+              )}
             </View>
             {error && <Text style={styles.error}>{error}</Text>}
             <Text style={styles.commentsHeading}>Comments</Text>
@@ -214,6 +271,8 @@ export default function PostDetailScreen() {
             onReply={handleReply}
             canModerate={role === 'admin'}
             onDelete={handleDelete}
+            canReport={role !== 'admin'}
+            onReport={handleReportComment}
           />
         )}
       />
