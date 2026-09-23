@@ -83,6 +83,29 @@ class Status(Base):
     expires_at = Column(DateTime, default=lambda: datetime.utcnow() + timedelta(hours=24))
 
 
+class Report(Base):
+    __tablename__ = "reports"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reporter_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
+    comment_id = Column(UUID(as_uuid=True), ForeignKey("comments.id", ondelete="CASCADE"), nullable=True)
+    reason = Column(Text, nullable=True)
+    status = Column(String, nullable=False, default="pending")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        CheckConstraint(
+            "(post_id IS NOT NULL AND comment_id IS NULL) OR "
+            "(post_id IS NULL AND comment_id IS NOT NULL)",
+            name="ck_report_single_target"
+        ),
+        CheckConstraint(
+            "status IN (\'pending\', \'dismissed\', \'resolved\')",
+            name="ck_report_status"
+        ),
+    )
+
+
 class PushToken(Base):
     __tablename__ = "push_tokens"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

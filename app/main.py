@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -445,6 +445,139 @@ def toggle_like(
     db.commit()
     db.refresh(post)
     return {"liked": liked, "like_count": post.like_count}
+
+
+# ---------- Reports ----------
+
+class ReportCreate(BaseModel):
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+class ReportAck(BaseModel):
+    id: uuid.UUID
+    status: str
+
+
+@app.post("/posts/{post_id}/report", response_model=ReportAck, status_code=201)
+@limiter.limit("10/hour")
+def report_post(
+    request: Request,
+    post_id: uuid.UUID,
+    body: ReportCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    report = Report(reporter_user_id=current_user.id, post_id=post_id, reason=body.reason)
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return ReportAck(id=report.id, status=report.status)
+
+
+@app.post("/comments/{comment_id}/report", response_model=ReportAck, status_code=201)
+@limiter.limit("10/hour")
+def report_comment(
+    request: Request,
+    comment_id: uuid.UUID,
+    body: ReportCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    comment = db.query(Comment).filter(Comment.id == comment_id).first()
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comment not found")
+
+    report = Report(reporter_user_id=current_user.id, comment_id=comment_id, reason=body.reason)
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return ReportAck(id=report.id, status=report.status)
+
+
+class ReportOut(BaseModel):
+    id: uuid.UUID
+    target_type: str
+    target_id: uuid.UUID
+    reporter_username: str
+    reason: Optional[str]
+    status: str
+    created_at: datetime
+    preview: Optional[str]
+
+
+class PaginatedReports(BaseModel):
+    items: List[ReportOut]
+    total: int
+
+
+def _serialize_report(report: Report, db: Session) -> ReportOut:
+    reporter = db.query(User).filter(User.id == report.reporter_user_id).first()
+    reporter_username = reporter.username if reporter else "unknown"
+
+    if report.post_id:
+        target_type = "post"
+        target_id = report.post_id
+        post = db.query(Post).filter(Post.id == report.post_id).first()
+        preview = (post.caption[:100] if post.caption else "[image only]") if post else "[post deleted]"
+    else:
+        target_type = "comment"
+        target_id = report.comment_id
+        comment = db.query(Comment).filter(Comment.id == report.comment_id).first()
+        if not comment:
+            preview = "[comment deleted]"
+        elif comment.is_deleted:
+            preview = "[deleted]"
+        else:
+            preview = comment.content[:100]
+
+    return ReportOut(
+        id=report.id,
+        target_type=target_type,
+        target_id=target_id,
+        reporter_username=reporter_username,
+        reason=report.reason,
+        status=report.status,
+        created_at=report.created_at,
+        preview=preview,
+    )
+
+
+@app.get("/admin/reports", response_model=PaginatedReports)
+def list_reports(
+    status_filter: str = Query("pending", alias="status", pattern="^(pending|dismissed|resolved)$"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    query = db.query(Report).filter(Report.status == status_filter).order_by(Report.created_at.desc())
+    total = query.count()
+    items = query.offset(skip).limit(limit).all()
+    return PaginatedReports(items=[_serialize_report(r, db) for r in items], total=total)
+
+
+class ReportStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(dismissed|resolved)$")
+
+
+@app.patch("/admin/reports/{report_id}", response_model=ReportOut)
+def update_report_status(
+    report_id: uuid.UUID,
+    body: ReportStatusUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    report = db.query(Report).filter(Report.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not found")
+    report.status = body.status
+    db.commit()
+    db.refresh(report)
+    return _serialize_report(report, db)
 
 
 # ---------- Push Notifications ----------
