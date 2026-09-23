@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import * as SecureStore from 'expo-secure-store';
 import { apiFetch, registerAuthHandlers, setRefreshToken } from '../api/client';
 import { getAdminMe } from '../api/admin';
+import { registerPushToken } from '../api/users';
+import { registerForPushNotificationsAsync } from '../utils/notifications';
 
 const TOKEN_KEY = 'dinoko_access_token';
 const REFRESH_TOKEN_KEY = 'dinoko_refresh_token';
@@ -26,7 +28,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resolveRole = async (accessToken: string) => {
     const admin = await getAdminMe(accessToken);
-    setRole(admin ? 'admin' : 'user');
+    const resolvedRole: Role = admin ? 'admin' : 'user';
+    setRole(resolvedRole);
+
+    if (resolvedRole === 'user') {
+      const pushToken = await registerForPushNotificationsAsync();
+      if (pushToken) {
+        registerPushToken(pushToken, accessToken).catch(() => {
+          // Non-critical -- the app still works without push notifications.
+        });
+      }
+    }
   };
 
   const persistTokens = async (accessToken: string, refreshToken: string) => {

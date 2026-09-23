@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+﻿import { apiFetch } from './client';
 
 export type UserProfile = {
   id: string;
@@ -9,4 +9,12 @@ export type UserProfile = {
 
 export async function getMyProfile(token: string): Promise<UserProfile> {
   return apiFetch<UserProfile>('/users/me', { token });
+}
+
+export async function registerPushToken(pushToken: string, token: string): Promise<void> {
+  await apiFetch<void>('/users/me/push-token', {
+    method: 'POST',
+    body: { token: pushToken },
+    token,
+  });
 }
