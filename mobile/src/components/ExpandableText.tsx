@@ -1,5 +1,6 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, TextStyle, StyleProp } from 'react-native';
+import { colors } from '../theme';
 
 export default function ExpandableText({
   text,
@@ -45,5 +46,5 @@ export default function ExpandableText({
 
 const styles = StyleSheet.create({
   hiddenMeasure: { height: 0, overflow: 'hidden', opacity: 0 },
-  toggle: { color: '#666', fontSize: 13, fontWeight: '600', marginTop: 2 },
+  toggle: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 2 },
 });

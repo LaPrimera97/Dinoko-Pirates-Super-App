@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: 12,
     paddingHorizontal: 12,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
   },
   replyBanner: {
     flexDirection: 'row',
@@ -358,11 +358,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 14,
-    color: colors.black,
+    color: colors.textPrimary,
     maxHeight: 100,
   },
   sendButton: {
-    backgroundColor: colors.black,
+    backgroundColor: colors.accent,
     borderRadius: 20,
     paddingHorizontal: 18,
     paddingVertical: 10,

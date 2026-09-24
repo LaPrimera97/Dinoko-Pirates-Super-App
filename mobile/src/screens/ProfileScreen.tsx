@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+﻿import { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile, UserProfile } from '../api/users';
+import { colors } from '../theme';
 
 export default function ProfileScreen() {
   const { token } = useAuth();
@@ -71,20 +72,20 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, alignItems: 'center', paddingTop: 48, paddingHorizontal: 24 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  container: { flexGrow: 1, alignItems: 'center', paddingTop: 48, paddingHorizontal: 24, backgroundColor: colors.surface },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   avatarCircle: {
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#000',
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  avatarInitial: { color: '#fff', fontSize: 32, fontWeight: '700' },
-  username: { fontSize: 20, fontWeight: '700' },
-  email: { fontSize: 14, color: '#666', marginTop: 4 },
-  joined: { fontSize: 12, color: '#999', marginTop: 12 },
-  error: { color: '#c0392b', fontSize: 14, textAlign: 'center' },
+  avatarInitial: { color: colors.white, fontSize: 32, fontWeight: '700' },
+  username: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
+  email: { fontSize: 14, color: colors.textSecondary, marginTop: 4 },
+  joined: { fontSize: 12, color: colors.textSecondary, marginTop: 12 },
+  error: { color: colors.danger, fontSize: 14, textAlign: 'center' },
 });

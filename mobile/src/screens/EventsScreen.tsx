@@ -1,4 +1,5 @@
-import { ScrollView, View, Text, StyleSheet } from 'react-native';
+﻿import { ScrollView, View, Text, StyleSheet } from 'react-native';
+import { colors } from '../theme';
 const groundName = 'Dinoko Pirates Sports Hub';
 const groundAddress = 'Atok, Ga Selepe, Boselakgaka Section, 0749';
 const contactPhone = '071 446 9504';
@@ -35,16 +36,16 @@ export default function EventsScreen() {
   );
 }
 const styles = StyleSheet.create({
-  container: { padding: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8 },
-  emptyText: { fontSize: 14, color: '#999' },
+  container: { padding: 24, backgroundColor: colors.surface, flexGrow: 1 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8, color: colors.textPrimary },
+  emptyText: { fontSize: 14, color: colors.textSecondary },
   eventCard: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.card,
     borderRadius: 8,
     padding: 12,
     marginBottom: 8,
   },
-  eventTitle: { fontSize: 15, fontWeight: '600' },
-  eventMeta: { fontSize: 13, color: '#666', marginTop: 2 },
-  infoText: { fontSize: 14, color: '#333', marginBottom: 4 },
+  eventTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  eventMeta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  infoText: { fontSize: 14, color: colors.textPrimary, marginBottom: 4 },
 });

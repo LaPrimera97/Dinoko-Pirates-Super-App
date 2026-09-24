@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
+import { colors } from '../theme';
 
 type LoginNavProp = NativeStackNavigationProp<AuthStackParamList, 'Login'>;
 
@@ -47,6 +48,7 @@ export default function LoginScreen() {
       <TextInput
         style={styles.input}
         placeholder="Email"
+        placeholderTextColor={colors.placeholder}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
@@ -55,6 +57,7 @@ export default function LoginScreen() {
       <TextInput
         style={styles.input}
         placeholder="Password"
+        placeholderTextColor={colors.placeholder}
         secureTextEntry
         value={password}
         onChangeText={setPassword}
@@ -64,7 +67,7 @@ export default function LoginScreen() {
 
       <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={isLoading}>
         {isLoading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={colors.white} />
         ) : (
           <Text style={styles.buttonText}>Log In</Text>
         )}
@@ -78,24 +81,26 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 32 },
+  container: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.surface },
+  title: { fontSize: 28, fontWeight: '700', textAlign: 'center', marginBottom: 32, color: colors.textPrimary },
   input: {
     borderWidth: 1,
-    borderColor: '#ccc',
+    borderColor: colors.border,
     borderRadius: 8,
     padding: 12,
     marginBottom: 12,
     fontSize: 16,
+    backgroundColor: colors.card,
+    color: colors.textPrimary,
   },
   button: {
-    backgroundColor: '#111',
+    backgroundColor: colors.accent,
     borderRadius: 8,
     padding: 14,
     alignItems: 'center',
     marginTop: 8,
   },
-  buttonText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  link: { textAlign: 'center', marginTop: 16, color: '#555' },
-  error: { color: '#c0392b', marginBottom: 8, textAlign: 'center' },
+  buttonText: { color: colors.white, fontWeight: '600', fontSize: 16 },
+  link: { textAlign: 'center', marginTop: 16, color: colors.textSecondary },
+  error: { color: colors.danger, marginBottom: 8, textAlign: 'center' },
 });

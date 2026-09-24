@@ -129,23 +129,23 @@ export default function AdminReportsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
-  filterRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, gap: 8, backgroundColor: colors.white },
+  filterRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, gap: 8, backgroundColor: colors.card },
   filterPill: {
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  filterPillActive: { backgroundColor: colors.black, borderColor: colors.black },
+  filterPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   filterText: { fontWeight: '500' },
   filterTextActive: { color: colors.white },
   list: { padding: 16 },
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
   error: { color: colors.danger, textAlign: 'center', marginTop: 40 },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderRadius: 10,
     padding: 12,
     marginBottom: 12,

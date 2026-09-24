@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile } from '../api/users';
+import { colors } from '../theme';
 
 export default function SettingsScreen() {
   const { token, signOut } = useAuth();
@@ -31,14 +32,14 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 18, fontWeight: '600', marginBottom: 8 },
-  accountText: { fontSize: 13, color: '#666', marginBottom: 24 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  title: { fontSize: 18, fontWeight: '600', marginBottom: 8, color: colors.textPrimary },
+  accountText: { fontSize: 13, color: colors.textSecondary, marginBottom: 24 },
   logoutButton: {
-    backgroundColor: '#c0392b',
+    backgroundColor: colors.danger,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
-  logoutText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  logoutText: { color: colors.white, fontWeight: '600', fontSize: 15 },
 });
