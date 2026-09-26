@@ -410,5 +410,5 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.surface,
   },
-  attachMenuLabel: { fontSize: 15, fontWeight: '500' },
+  attachMenuLabel: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
 });

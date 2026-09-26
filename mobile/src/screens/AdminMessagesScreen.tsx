@@ -84,6 +84,7 @@ export default function AdminMessagesScreen() {
 
   return (
     <FlatList
+      style={styles.list}
       data={threads}
       keyExtractor={(item) => item.user_id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -113,7 +114,8 @@ export default function AdminMessagesScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 48 },
+  list: { flex: 1, backgroundColor: colors.surface },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 48, backgroundColor: colors.surface },
   emptyText: { color: colors.placeholder },
   row: {
     flexDirection: 'row',
@@ -134,7 +136,7 @@ const styles = StyleSheet.create({
   },
   avatarInitial: { color: colors.white, fontWeight: '700' },
   rowText: { flex: 1 },
-  username: { fontWeight: '600', fontSize: 15 },
+  username: { fontWeight: '600', fontSize: 15, color: colors.textPrimary },
   preview: { color: colors.textSecondary, fontSize: 13 },
   previewRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 4 },
   previewIcon: { marginTop: 1 },

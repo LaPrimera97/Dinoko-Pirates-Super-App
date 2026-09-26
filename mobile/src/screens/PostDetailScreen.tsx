@@ -310,14 +310,14 @@ export default function PostDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: colors.surface },
   list: { flex: 1, paddingHorizontal: 16 },
   postImage: { width: '100%', borderRadius: 12, marginTop: 8 },
-  caption: { fontSize: 15, marginTop: 12, fontWeight: '600' },
+  caption: { fontSize: 15, marginTop: 12, fontWeight: '600', color: colors.textPrimary },
   postFooter: { flexDirection: 'row', gap: 16, marginTop: 12, marginBottom: 8 },
   footerItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   footerText: { fontSize: 14, color: colors.textSecondary },
-  commentsHeading: { fontSize: 16, fontWeight: '700', marginTop: 12, marginBottom: 8 },
+  commentsHeading: { fontSize: 16, fontWeight: '700', marginTop: 12, marginBottom: 8, color: colors.textPrimary },
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 24 },
   error: { color: colors.danger, marginTop: 8 },
   commentRow: {
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   commentAuthorRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 },
-  commentAuthor: { fontWeight: '700', fontSize: 13 },
+  commentAuthor: { fontWeight: '700', fontSize: 13, color: colors.textPrimary },
   commentContent: { fontSize: 14, color: colors.textPrimary },
   replyLink: { fontSize: 12, color: colors.textSecondary, marginTop: 4, fontWeight: '600' },
   commentActions: { flexDirection: 'row', gap: 16, marginTop: 4 },

@@ -5,7 +5,7 @@
   surface: '#000000',
   card: '#161616',
   border: '#2A2A2A',
-  textPrimary: '#FFFFFF',
+  textPrimary: '#D1D5DB',
   textSecondary: '#A0A0A0',
   placeholder: '#7A7A7A',
   like: '#ED4956',

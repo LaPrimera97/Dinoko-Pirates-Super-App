@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   filterPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  filterText: { fontWeight: '500' },
+  filterText: { fontWeight: '500', color: colors.textPrimary },
   filterTextActive: { color: colors.white },
   list: { padding: 16 },
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },

@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     padding: 16,
     backgroundColor: colors.card,
   },
-  headerTitle: { fontSize: 18, fontWeight: '700' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   statusRow: { paddingHorizontal: 16, marginBottom: 8, backgroundColor: colors.card, paddingTop: 8 },
   statusBubbleWrap: { alignItems: 'center', width: 68 },
   statusRing: {
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   statusThumb: { width: '100%', height: '100%', borderRadius: 26 },
-  statusLabel: { fontSize: 11, marginTop: 4, textAlign: 'center' },
+  statusLabel: { fontSize: 11, marginTop: 4, textAlign: 'center', color: colors.textPrimary },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   filterPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  filterText: { fontWeight: '500' },
+  filterText: { fontWeight: '500', color: colors.textPrimary },
   filterTextActive: { color: colors.white },
   feed: { flex: 1 },
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
