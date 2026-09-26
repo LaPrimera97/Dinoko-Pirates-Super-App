@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
   avatarPlaceholder: { backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   postAuthor: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
   postTime: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
-  caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 },
+  caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, color: colors.textPrimary },
   cardImage: { width: '100%' },
   statsRow: {
     flexDirection: 'row',
