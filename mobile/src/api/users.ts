@@ -18,3 +18,7 @@ export async function registerPushToken(pushToken: string, token: string): Promi
     token,
   });
 }
+
+export async function deleteMyAccount(token: string): Promise<void> {
+  await apiFetch<void>('/users/me', { method: 'DELETE', token });
+}
