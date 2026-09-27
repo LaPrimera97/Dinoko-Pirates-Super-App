@@ -1001,6 +1001,37 @@ def get_my_profile(user: User = Depends(get_current_local_user)):
     }
 
 
+class AccountDeleteAck(BaseModel):
+    status: str
+
+
+@app.delete("/users/me", response_model=AccountDeleteAck)
+def delete_my_account(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    # Anonymize rather than hard-delete: comments/messages/likes stay in
+    # place (so other fans' replies and threads aren't destroyed by
+    # cascading deletes), but all personal data is scrubbed and the
+    # Supabase Auth account is removed so they can no longer log in.
+    if current_user.auth_uid:
+        try:
+            supabase_admin.auth.admin.delete_user(current_user.auth_uid)
+        except Exception:
+            logging.warning("Failed to delete Supabase Auth user for %s", current_user.id)
+
+    db.query(PushToken).filter(PushToken.user_id == current_user.id).delete()
+
+    anon_suffix = str(current_user.id)[:8]
+    current_user.username = f"deleted_user_{anon_suffix}"
+    current_user.email = f"deleted_{anon_suffix}@deleted.local"
+    current_user.auth_uid = None
+    current_user.avatar_url = None
+    db.commit()
+
+    return AccountDeleteAck(status="deleted")
+
+
 @app.get("/admin/me")
 def get_admin_me(auth=Depends(require_admin)):
     admin = auth["admin"]
