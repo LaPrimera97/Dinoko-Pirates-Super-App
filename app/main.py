@@ -372,7 +372,9 @@ def list_posts(
         query = query.filter(Post.caption.ilike(f"%{search.strip()}%"))
 
     if sort == "top":
-        query = query.order_by(Post.like_count.desc(), Post.created_at.desc())
+        query = query.order_by(
+            (Post.like_count + Post.comment_count).desc(), Post.created_at.desc()
+        )
     else:
         query = query.order_by(Post.created_at.desc())
 
