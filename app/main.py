@@ -284,6 +284,7 @@ class PostOut(BaseModel):
     admin_id: uuid.UUID
     admin_username: Optional[str] = None
     admin_avatar_url: Optional[str] = None
+    admin_verified: bool = False
     caption: Optional[str]
     media_url: Optional[str]
     like_count: int
@@ -302,6 +303,7 @@ def _serialize_post(post: Post, liked_post_ids: set) -> PostOut:
         admin_id=post.admin_id,
         admin_username=admin.username if admin else None,
         admin_avatar_url=admin.avatar_url if admin else None,
+        admin_verified=admin.is_verified if admin else False,
         caption=post.caption,
         media_url=post.media_url,
         like_count=post.like_count,
@@ -638,6 +640,7 @@ class CommentOut(BaseModel):
     parent_comment_id: Optional[uuid.UUID]
     author_type: str
     author_username: str
+    author_verified: bool = False
     content: str
     is_deleted: bool
     created_at: datetime
@@ -714,10 +717,11 @@ def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut
         {u.id: u.username for u in db.query(User).filter(User.id.in_(user_ids)).all()}
         if user_ids else {}
     )
-    usernames_by_admin_id = (
-        {a.id: a.username for a in db.query(Admin).filter(Admin.id.in_(admin_ids)).all()}
+    admins_by_id = (
+        {a.id: a for a in db.query(Admin).filter(Admin.id.in_(admin_ids)).all()}
         if admin_ids else {}
     )
+    usernames_by_admin_id = {aid: a.username for aid, a in admins_by_id.items()}
 
     children_by_parent: dict = {}
     for c in comments:
@@ -727,9 +731,12 @@ def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut
         if c.user_id:
             author_type = "user"
             author_username = usernames_by_user_id.get(c.user_id, "unknown")
+            author_verified = False
         else:
             author_type = "admin"
             author_username = usernames_by_admin_id.get(c.admin_id, "unknown")
+            author_admin = admins_by_id.get(c.admin_id)
+            author_verified = author_admin.is_verified if author_admin else False
 
         child_nodes = sorted(
             children_by_parent.get(c.id, []), key=lambda x: x.created_at
@@ -740,6 +747,7 @@ def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut
             parent_comment_id=c.parent_comment_id,
             author_type=author_type,
             author_username=author_username,
+            author_verified=author_verified,
             content="[deleted]" if c.is_deleted else c.content,
             is_deleted=c.is_deleted,
             created_at=c.created_at,

@@ -25,6 +25,7 @@ class Admin(Base):
     username = Column(String, unique=True, nullable=False)
     auth_uid = Column(String, unique=True, nullable=True)
     avatar_url = Column(String, nullable=True)
+    is_verified = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
