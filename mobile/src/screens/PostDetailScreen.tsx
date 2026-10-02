@@ -54,8 +54,8 @@ function CommentItem({
       <View style={styles.commentRow}>
         <View style={styles.commentAuthorRow}>
           <Text style={styles.commentAuthor}>{comment.author_username}</Text>
-          {comment.author_type === 'admin' && (
-            <Ionicons name="shield-checkmark" size={12} color={colors.textPrimary} />
+          {comment.author_verified && (
+            <Ionicons name="checkmark-circle" size={12} color={colors.accent} />
           )}
         </View>
         <Text style={styles.commentContent}>{comment.content}</Text>

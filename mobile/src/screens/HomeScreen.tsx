@@ -105,7 +105,12 @@ function PostCard({
           </View>
         )}
         <View>
-          <Text style={styles.postAuthor}>{post.admin_username ?? 'Dinoko Pirates'}</Text>
+          <View style={styles.postAuthorRow}>
+            <Text style={styles.postAuthor}>{post.admin_username ?? 'Dinoko Pirates'}</Text>
+            {post.admin_verified && (
+              <Ionicons name="checkmark-circle" size={14} color={colors.accent} style={styles.verifiedBadge} />
+            )}
+          </View>
           <Text style={styles.postTime}>{formatRelativeTime(post.created_at)}</Text>
         </View>
       </View>
@@ -373,7 +378,9 @@ const styles = StyleSheet.create({
   },
   avatar: { width: 36, height: 36, borderRadius: 18 },
   avatarPlaceholder: { backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  postAuthorRow: { flexDirection: 'row', alignItems: 'center' },
   postAuthor: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  verifiedBadge: { marginLeft: 4 },
   postTime: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
   caption: { fontSize: 15, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, color: colors.textPrimary },
   cardImage: { width: '100%' },

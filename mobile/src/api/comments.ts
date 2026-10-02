@@ -7,6 +7,7 @@ export type Comment = {
   parent_comment_id: string | null;
   author_type: 'user' | 'admin';
   author_username: string;
+  author_verified: boolean;
   content: string;
   is_deleted: boolean;
   created_at: string;

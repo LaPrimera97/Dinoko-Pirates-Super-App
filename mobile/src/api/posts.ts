@@ -5,6 +5,7 @@ export type Post = {
   admin_id: string;
   admin_username: string | null;
   admin_avatar_url: string | null;
+  admin_verified: boolean;
   caption: string | null;
   media_url: string | null;
   like_count: number;
