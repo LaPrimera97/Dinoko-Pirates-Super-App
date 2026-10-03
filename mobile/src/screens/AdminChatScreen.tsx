@@ -1,3 +1,4 @@
+import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
 import { useCallback, useState } from 'react';
 import {
@@ -107,6 +108,8 @@ export default function AdminChatScreen() {
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
+  const [recordingActive, setRecordingActive] = useState(false);
+  const [recordingPaused, setRecordingPaused] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -175,10 +178,24 @@ export default function AdminChatScreen() {
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
+    setRecordingPaused(false);
+    setRecordingActive(true);
+  };
+
+  const toggleRecordingPause = async () => {
+    if (recordingPaused) {
+      recorder.record();
+      setRecordingPaused(false);
+    } else {
+      recorder.pause();
+      setRecordingPaused(true);
+    }
   };
 
   const stopRecording = async () => {
     await recorder.stop();
+    setRecordingActive(false);
+    setRecordingPaused(false);
     const uri = recorder.uri;
     if (uri) {
       setPendingAttachment({
@@ -191,6 +208,8 @@ export default function AdminChatScreen() {
 
   const cancelRecording = async () => {
     await recorder.stop();
+    setRecordingActive(false);
+    setRecordingPaused(false);
   };
 
   if (isLoading) {
@@ -233,19 +252,14 @@ export default function AdminChatScreen() {
           </View>
         )}
 
-        {recorderState.isRecording ? (
-          <View style={styles.recordingRow}>
-            <View style={styles.recordingDot} />
-            <Text style={styles.recordingText}>
-              Recording... {Math.round(recorderState.durationMillis / 1000)}s
-            </Text>
-            <TouchableOpacity onPress={cancelRecording} style={styles.recordingCancel}>
-              <Text style={styles.recordingCancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={stopRecording} style={styles.recordingStop}>
-              <Text style={styles.recordingStopText}>Stop</Text>
-            </TouchableOpacity>
-          </View>
+        {recordingActive ? (
+          <RecorderBar
+            durationMillis={recorderState.durationMillis}
+            paused={recordingPaused}
+            onCancel={cancelRecording}
+            onTogglePause={toggleRecordingPause}
+            onStop={stopRecording}
+          />
         ) : (
           <View style={styles.composerRow}>
             <TouchableOpacity style={styles.attachButton} onPress={() => setAttachMenuVisible(true)}>
