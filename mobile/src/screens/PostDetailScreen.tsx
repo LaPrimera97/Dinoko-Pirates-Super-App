@@ -18,7 +18,15 @@ import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPost, toggleLike, Post } from '../api/posts';
-import { getComments, createComment, deleteComment, Comment } from '../api/comments';
+import {
+  getComments,
+  createComment,
+  deleteComment,
+  reactToComment,
+  REACTION_EMOJIS,
+  Comment,
+  ReactionResult,
+} from '../api/comments';
 import { reportPost, reportComment } from '../api/reports';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
@@ -32,6 +40,14 @@ function removeDeleted(comments: Comment[]): Comment[] {
     .map((c) => ({ ...c, replies: removeDeleted(c.replies) }));
 }
 
+function applyReaction(comments: Comment[], id: string, result: ReactionResult): Comment[] {
+  return comments.map((c) =>
+    c.id === id
+      ? { ...c, reactions: result.reactions, my_reaction: result.my_reaction }
+      : { ...c, replies: applyReaction(c.replies, id, result) }
+  );
+}
+
 function CommentItem({
   comment,
   depth,
@@ -40,6 +56,7 @@ function CommentItem({
   onDelete,
   canReport,
   onReport,
+  onReact,
 }: {
   comment: Comment;
   depth: number;
@@ -48,7 +65,10 @@ function CommentItem({
   onDelete: (comment: Comment) => void;
   canReport: boolean;
   onReport: (comment: Comment) => void;
+  onReact: (comment: Comment, emoji: string) => void;
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   return (
     <View style={{ marginLeft: depth * 16 }}>
       <View style={styles.commentRow}>
@@ -59,7 +79,45 @@ function CommentItem({
           )}
         </View>
         <Text style={styles.commentContent}>{comment.content}</Text>
+        {comment.reactions.length > 0 && (
+          <View style={styles.reactionRow}>
+            {comment.reactions.map((reaction) => (
+              <TouchableOpacity
+                key={reaction.emoji}
+                style={[styles.reactionChip, comment.my_reaction === reaction.emoji && styles.reactionChipActive]}
+                onPress={() => onReact(comment, reaction.emoji)}
+              >
+                <Text style={styles.reactionEmoji}>{reaction.emoji}</Text>
+                <Text style={styles.reactionCount}>{reaction.count}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+        {pickerOpen && (
+          <View style={styles.reactionPicker}>
+            {REACTION_EMOJIS.map((emoji) => (
+              <TouchableOpacity
+                key={emoji}
+                onPress={() => {
+                  setPickerOpen(false);
+                  onReact(comment, emoji);
+                }}
+              >
+                <Text style={styles.pickerEmoji}>{emoji}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
         <View style={styles.commentActions}>
+          <TouchableOpacity
+            onPress={() => onReact(comment, comment.my_reaction ?? REACTION_EMOJIS[0])}
+            onLongPress={() => setPickerOpen((open) => !open)}
+            delayLongPress={300}
+          >
+            <Text style={[styles.replyLink, comment.my_reaction ? styles.reactedLink : null]}>
+              {comment.my_reaction ?? 'React'}
+            </Text>
+          </TouchableOpacity>
           {depth === 0 && (
             <TouchableOpacity onPress={() => onReply(comment)}>
               <Text style={styles.replyLink}>Reply</Text>
@@ -87,6 +145,7 @@ function CommentItem({
           onDelete={onDelete}
           canReport={canReport}
           onReport={onReport}
+          onReact={onReact}
         />
       ))}
     </View>
@@ -117,7 +176,7 @@ export default function PostDetailScreen() {
     try {
       const [postData, commentData] = await Promise.all([
         getPost(postId),
-        getComments(postId),
+        getComments(postId, 50, 0, token),
       ]);
       setPost(postData);
       setComments(removeDeleted(commentData.items));
@@ -127,7 +186,7 @@ export default function PostDetailScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [postId]);
+  }, [postId, token]);
 
   useFocusEffect(
     useCallback(() => {
@@ -147,6 +206,16 @@ export default function PostDetailScreen() {
       await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not delete this comment.');
+    }
+  };
+
+  const handleReact = async (comment: Comment, emoji: string) => {
+    if (!token) return;
+    try {
+      const result = await reactToComment(comment.id, emoji, token);
+      setComments((prev) => applyReaction(prev, comment.id, result));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not save your reaction.');
     }
   };
 
@@ -273,6 +342,7 @@ export default function PostDetailScreen() {
             onDelete={handleDelete}
             canReport={role !== 'admin'}
             onReport={handleReportComment}
+            onReact={handleReact}
           />
         )}
       />
@@ -332,6 +402,34 @@ const styles = StyleSheet.create({
   replyLink: { fontSize: 12, color: colors.textSecondary, marginTop: 4, fontWeight: '600' },
   commentActions: { flexDirection: 'row', gap: 16, marginTop: 4 },
   deleteLink: { fontSize: 12, color: colors.danger, fontWeight: '600' },
+  reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  reactionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  reactionChipActive: { borderColor: colors.accent },
+  reactionEmoji: { fontSize: 13 },
+  reactionCount: { fontSize: 12, color: colors.textSecondary },
+  reactionPicker: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    alignSelf: 'flex-start',
+  },
+  pickerEmoji: { fontSize: 24 },
+  reactedLink: { color: colors.accent },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
