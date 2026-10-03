@@ -175,3 +175,29 @@ class CommentReaction(Base):
             name="ck_reaction_single_actor"
         ),
     )
+
+
+class PostReaction(Base):
+    __tablename__ = "post_reactions"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    emoji = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("post_id", "user_id", name="uq_post_reaction_user"),
+    )
+
+
+class StatusReaction(Base):
+    __tablename__ = "status_reactions"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    status_id = Column(UUID(as_uuid=True), ForeignKey("statuses.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    emoji = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("status_id", "user_id", name="uq_status_reaction_user"),
+    )

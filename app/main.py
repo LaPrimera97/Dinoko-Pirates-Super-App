@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction, PostReaction, StatusReaction
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -278,6 +278,36 @@ def _upload_post_image(file: UploadFile):
     return url, path
 
 
+ALLOWED_REACTIONS = [
+    "\u2764\ufe0f",
+    "\U0001F602",
+    "\U0001F62E",
+    "\U0001F622",
+    "\U0001F621",
+]
+
+LEGACY_REACTIONS = [
+    "\U0001F44D",
+    "\U0001F525",
+    "\U0001F44F",
+    "\U0001F64F",
+]
+
+ACCEPTED_REACTIONS = set(ALLOWED_REACTIONS) | set(LEGACY_REACTIONS)
+
+
+class ReactionCount(BaseModel):
+    emoji: str
+    count: int
+
+
+def _reaction_list(counts: dict) -> List[ReactionCount]:
+    return [
+        ReactionCount(emoji=emoji, count=count)
+        for emoji, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
 # ---------- Posts ----------
 
 class PostOut(BaseModel):
@@ -292,13 +322,17 @@ class PostOut(BaseModel):
     comment_count: int
     created_at: datetime
     liked: bool = False
+    my_reaction: Optional[str] = None
+    reactions: List[ReactionCount] = []
 
     class Config:
         from_attributes = True
 
 
-def _serialize_post(post: Post, liked_post_ids: set) -> PostOut:
+def _serialize_post(post: Post, liked_post_ids) -> PostOut:
     admin = post.admin
+    ctx = liked_post_ids if isinstance(liked_post_ids, dict) else {}
+    mine = ctx.get("mine", {}).get(post.id)
     return PostOut(
         id=post.id,
         admin_id=post.admin_id,
@@ -310,7 +344,9 @@ def _serialize_post(post: Post, liked_post_ids: set) -> PostOut:
         like_count=post.like_count,
         comment_count=post.comment_count,
         created_at=post.created_at,
-        liked=post.id in liked_post_ids,
+        liked=mine is not None,
+        my_reaction=mine,
+        reactions=_reaction_list(ctx.get("counts", {}).get(post.id, {})),
     )
 
 
@@ -346,18 +382,28 @@ def create_post(
     return _serialize_post(post, set())
 
 
-def _liked_post_ids(db: Session, auth, post_ids) -> set:
-    if not auth or not post_ids:
-        return set()
-    user = db.query(User).filter(User.auth_uid == auth["user"].id).first()
-    if not user:
-        return set()
-    rows = (
-        db.query(Like.post_id)
-        .filter(Like.user_id == user.id, Like.post_id.in_(post_ids))
+def _liked_post_ids(db: Session, auth, post_ids) -> dict:
+    if not post_ids:
+        return {"mine": {}, "counts": {}}
+    counts: dict = {}
+    for post_id, emoji, count in (
+        db.query(PostReaction.post_id, PostReaction.emoji, func.count(PostReaction.id))
+        .filter(PostReaction.post_id.in_(post_ids))
+        .group_by(PostReaction.post_id, PostReaction.emoji)
         .all()
-    )
-    return {row[0] for row in rows}
+    ):
+        counts.setdefault(post_id, {})[emoji] = count
+    mine: dict = {}
+    if auth:
+        user = db.query(User).filter(User.auth_uid == auth["user"].id).first()
+        if user:
+            for post_id, emoji in (
+                db.query(PostReaction.post_id, PostReaction.emoji)
+                .filter(PostReaction.user_id == user.id, PostReaction.post_id.in_(post_ids))
+                .all()
+            ):
+                mine[post_id] = emoji
+    return {"mine": mine, "counts": counts}
 
 
 @app.get("/posts", response_model=PaginatedPosts)
@@ -433,23 +479,14 @@ def toggle_like(
         raise HTTPException(status_code=404, detail="Post not found")
 
     existing = (
-        db.query(Like)
-        .filter(Like.post_id == post_id, Like.user_id == current_user.id)
+        db.query(PostReaction)
+        .filter(PostReaction.post_id == post_id, PostReaction.user_id == current_user.id)
         .first()
     )
-
-    if existing:
-        db.delete(existing)
-        post.like_count = max((post.like_count or 0) - 1, 0)
-        liked = False
-    else:
-        db.add(Like(post_id=post_id, user_id=current_user.id))
-        post.like_count = (post.like_count or 0) + 1
-        liked = True
-
-    db.commit()
-    db.refresh(post)
-    return {"liked": liked, "like_count": post.like_count}
+    mine = _apply_post_reaction(
+        db, post, current_user, existing.emoji if existing else ALLOWED_REACTIONS[0]
+    )
+    return {"liked": mine is not None, "like_count": post.like_count or 0}
 
 
 # ---------- Reports ----------
@@ -633,30 +670,6 @@ class CommentCreate(BaseModel):
         if not v:
             raise ValueError("Comment content cannot be empty or whitespace.")
         return v
-
-
-ALLOWED_REACTIONS = [
-    "\u2764\ufe0f",
-    "\U0001F44D",
-    "\U0001F602",
-    "\U0001F62E",
-    "\U0001F622",
-    "\U0001F525",
-    "\U0001F44F",
-    "\U0001F64F",
-]
-
-
-class ReactionCount(BaseModel):
-    emoji: str
-    count: int
-
-
-def _reaction_list(counts: dict) -> List[ReactionCount]:
-    return [
-        ReactionCount(emoji=emoji, count=count)
-        for emoji, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    ]
 
 
 class CommentOut(BaseModel):
@@ -871,7 +884,7 @@ def react_to_comment(
     db: Session = Depends(get_db),
     actor: dict = Depends(resolve_comment_author),
 ):
-    if body.emoji not in ALLOWED_REACTIONS:
+    if body.emoji not in ACCEPTED_REACTIONS:
         raise HTTPException(status_code=400, detail="That reaction is not supported.")
 
     comment = (
@@ -950,6 +963,8 @@ class StatusOut(BaseModel):
     caption: Optional[str]
     created_at: datetime
     expires_at: datetime
+    reactions: List[ReactionCount] = []
+    my_reaction: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -983,14 +998,15 @@ def create_status(
 
 
 @app.get("/statuses", response_model=List[StatusOut])
-def list_statuses(db: Session = Depends(get_db)):
+def list_statuses(db: Session = Depends(get_db), auth=Depends(optional_auth)):
     now = datetime.utcnow()
-    return (
+    rows = (
         db.query(Status)
         .filter(Status.expires_at > now)
         .order_by(Status.created_at.desc())
         .all()
     )
+    return _serialize_statuses(db, auth, rows)
 
 
 @app.delete("/statuses/{status_id}", status_code=204)
@@ -1006,6 +1022,153 @@ def delete_status(
     db.delete(status_row)
     db.commit()
     return
+
+
+class PostReactionOut(BaseModel):
+    reactions: List[ReactionCount]
+    my_reaction: Optional[str] = None
+    like_count: int
+
+
+def _apply_post_reaction(db: Session, post: Post, user: User, emoji: str) -> Optional[str]:
+    existing = (
+        db.query(PostReaction)
+        .filter(PostReaction.post_id == post.id, PostReaction.user_id == user.id)
+        .first()
+    )
+    if existing and existing.emoji == emoji:
+        db.delete(existing)
+        mine = None
+    elif existing:
+        existing.emoji = emoji
+        mine = emoji
+    else:
+        db.add(PostReaction(post_id=post.id, user_id=user.id, emoji=emoji))
+        mine = emoji
+    db.flush()
+    total = db.query(func.count(PostReaction.id)).filter(PostReaction.post_id == post.id).scalar() or 0
+    post.like_count = total
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Please try again.")
+    db.refresh(post)
+    return mine
+
+
+def _post_reaction_counts(db: Session, post_id: uuid.UUID) -> List[ReactionCount]:
+    rows = (
+        db.query(PostReaction.emoji, func.count(PostReaction.id))
+        .filter(PostReaction.post_id == post_id)
+        .group_by(PostReaction.emoji)
+        .all()
+    )
+    return _reaction_list({emoji: count for emoji, count in rows})
+
+
+@app.post("/posts/{post_id}/reaction", response_model=PostReactionOut)
+@limiter.limit("120/minute")
+def react_to_post(
+    request: Request,
+    post_id: uuid.UUID,
+    body: ReactionIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    if body.emoji not in ACCEPTED_REACTIONS:
+        raise HTTPException(status_code=400, detail="That reaction is not supported.")
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    mine = _apply_post_reaction(db, post, current_user, body.emoji)
+    return PostReactionOut(
+        reactions=_post_reaction_counts(db, post_id),
+        my_reaction=mine,
+        like_count=post.like_count or 0,
+    )
+
+
+def _serialize_statuses(db: Session, auth, rows: List[Status]) -> List[StatusOut]:
+    ids = [s.id for s in rows]
+    counts: dict = {}
+    mine: dict = {}
+    if ids:
+        for status_id, emoji, count in (
+            db.query(StatusReaction.status_id, StatusReaction.emoji, func.count(StatusReaction.id))
+            .filter(StatusReaction.status_id.in_(ids))
+            .group_by(StatusReaction.status_id, StatusReaction.emoji)
+            .all()
+        ):
+            counts.setdefault(status_id, {})[emoji] = count
+        if auth:
+            user = db.query(User).filter(User.auth_uid == auth["user"].id).first()
+            if user:
+                for status_id, emoji in (
+                    db.query(StatusReaction.status_id, StatusReaction.emoji)
+                    .filter(StatusReaction.user_id == user.id, StatusReaction.status_id.in_(ids))
+                    .all()
+                ):
+                    mine[status_id] = emoji
+    return [
+        StatusOut(
+            id=s.id,
+            admin_id=s.admin_id,
+            media_url=s.media_url,
+            caption=s.caption,
+            created_at=s.created_at,
+            expires_at=s.expires_at,
+            reactions=_reaction_list(counts.get(s.id, {})),
+            my_reaction=mine.get(s.id),
+        )
+        for s in rows
+    ]
+
+
+@app.post("/statuses/{status_id}/reaction", response_model=ReactionOut)
+@limiter.limit("120/minute")
+def react_to_status(
+    request: Request,
+    status_id: uuid.UUID,
+    body: ReactionIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    if body.emoji not in ACCEPTED_REACTIONS:
+        raise HTTPException(status_code=400, detail="That reaction is not supported.")
+    status_row = (
+        db.query(Status)
+        .filter(Status.id == status_id, Status.expires_at > datetime.utcnow())
+        .first()
+    )
+    if not status_row:
+        raise HTTPException(status_code=404, detail="Status not found")
+    existing = (
+        db.query(StatusReaction)
+        .filter(StatusReaction.status_id == status_id, StatusReaction.user_id == current_user.id)
+        .first()
+    )
+    if existing and existing.emoji == body.emoji:
+        db.delete(existing)
+        mine = None
+    elif existing:
+        existing.emoji = body.emoji
+        mine = body.emoji
+    else:
+        db.add(StatusReaction(status_id=status_id, user_id=current_user.id, emoji=body.emoji))
+        mine = body.emoji
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Please try again.")
+    rows = (
+        db.query(StatusReaction.emoji, func.count(StatusReaction.id))
+        .filter(StatusReaction.status_id == status_id)
+        .group_by(StatusReaction.emoji)
+        .all()
+    )
+    return ReactionOut(reactions=_reaction_list({emoji: count for emoji, count in rows}), my_reaction=mine)
 
 
 # ---------- Messages ----------
