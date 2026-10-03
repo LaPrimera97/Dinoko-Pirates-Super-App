@@ -5,6 +5,10 @@ export type Brand = {
   display_name: string | null;
   bio: string | null;
   photo_url: string | null;
+  ground_name: string | null;
+  ground_address: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
   verified: boolean;
 };
 
@@ -12,7 +16,15 @@ export type BrandImage = { uri: string; name: string; mimeType: string };
 
 type RawResult = { status: number; body: string };
 
-type BrandFields = { displayName: string; bio: string; image?: BrandImage | null };
+export type BrandFields = {
+  displayName: string;
+  bio: string;
+  groundName: string;
+  groundAddress: string;
+  contactPhone: string;
+  contactEmail: string;
+  image?: BrandImage | null;
+};
 
 export async function getBrand(): Promise<Brand> {
   return apiFetch<Brand>('/brand');
@@ -26,8 +38,19 @@ function errorMessage(data: any) {
     : 'Could not save the brand profile.';
 }
 
-function encodeForm(fields: Record<string, string>) {
-  return Object.entries(fields)
+function textFields(fields: BrandFields): Record<string, string> {
+  return {
+    display_name: fields.displayName,
+    bio: fields.bio,
+    ground_name: fields.groundName,
+    ground_address: fields.groundAddress,
+    contact_phone: fields.contactPhone,
+    contact_email: fields.contactEmail,
+  };
+}
+
+function encodeForm(values: Record<string, string>) {
+  return Object.entries(values)
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
     .join('&');
 }
@@ -39,7 +62,7 @@ async function sendText(accessToken: string, fields: BrandFields): Promise<RawRe
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-    body: encodeForm({ display_name: fields.displayName, bio: fields.bio }),
+    body: encodeForm(textFields(fields)),
   });
   return { status: response.status, body: await response.text() };
 }
@@ -52,7 +75,7 @@ export async function updateBrand(token: string, fields: BrandFields): Promise<B
         uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: 'file',
         mimeType: fields.image.mimeType,
-        parameters: { display_name: fields.displayName, bio: fields.bio },
+        parameters: textFields(fields),
         headers: { Authorization: `Bearer ${accessToken}` },
       });
     }
