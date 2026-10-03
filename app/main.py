@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -1040,6 +1040,73 @@ def delete_my_account(
     db.commit()
 
     return AccountDeleteAck(status="deleted")
+
+
+# ---------- Brand profile ----------
+
+MAX_BRAND_NAME_LENGTH = 60
+MAX_BRAND_BIO_LENGTH = 500
+
+
+class BrandOut(BaseModel):
+    display_name: Optional[str] = None
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    verified: bool = False
+
+
+def _serialize_brand(db: Session) -> BrandOut:
+    row = db.query(BrandProfile).filter(BrandProfile.id == 1).first()
+    verified = db.query(Admin.id).filter(Admin.is_verified.is_(True)).first() is not None
+    return BrandOut(
+        display_name=row.display_name if row else None,
+        bio=row.bio if row else None,
+        photo_url=row.photo_url if row else None,
+        verified=verified,
+    )
+
+
+@app.get("/brand", response_model=BrandOut)
+def get_brand(db: Session = Depends(get_db)):
+    return _serialize_brand(db)
+
+
+@app.patch("/admin/brand", response_model=BrandOut)
+@limiter.limit("30/hour")
+def update_brand(
+    request: Request,
+    display_name: Optional[str] = Form(None),
+    bio: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    if display_name is not None:
+        display_name = display_name.strip()
+        if len(display_name) > MAX_BRAND_NAME_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Name exceeds {MAX_BRAND_NAME_LENGTH} character limit.")
+    if bio is not None:
+        bio = bio.strip()
+        if len(bio) > MAX_BRAND_BIO_LENGTH:
+            raise HTTPException(status_code=400, detail=f"Bio exceeds {MAX_BRAND_BIO_LENGTH} character limit.")
+
+    photo_url = None
+    if file is not None:
+        photo_url, _ = _upload_post_image(file)
+
+    row = db.query(BrandProfile).filter(BrandProfile.id == 1).first()
+    if row is None:
+        row = BrandProfile(id=1)
+        db.add(row)
+    if display_name is not None:
+        row.display_name = display_name or None
+    if bio is not None:
+        row.bio = bio or None
+    if photo_url is not None:
+        row.photo_url = photo_url
+    row.updated_at = datetime.utcnow()
+    db.commit()
+    return _serialize_brand(db)
 
 
 @app.get("/admin/me")

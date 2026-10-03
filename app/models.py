@@ -131,3 +131,12 @@ class Message(Base):
     __table_args__ = (
         CheckConstraint("sender IN ('user', 'admin')", name="ck_message_sender"),
     )
+
+
+class BrandProfile(Base):
+    __tablename__ = "brand_profile"
+    id = Column(Integer, primary_key=True, default=1)
+    display_name = Column(String, nullable=True)
+    bio = Column(Text, nullable=True)
+    photo_url = Column(String, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
