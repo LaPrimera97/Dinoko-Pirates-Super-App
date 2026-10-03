@@ -2,7 +2,7 @@ import os
 import uuid
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, date as date_type
 from typing import Optional, List
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query, Request
@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -1061,10 +1061,23 @@ MAX_BRAND_NAME_LENGTH = 60
 MAX_BRAND_BIO_LENGTH = 500
 
 
+def _clean_text(value: Optional[str], limit: int, label: str) -> Optional[str]:
+    if value is None:
+        return None
+    value = value.strip()
+    if len(value) > limit:
+        raise HTTPException(status_code=400, detail=f"{label} exceeds {limit} character limit.")
+    return value
+
+
 class BrandOut(BaseModel):
     display_name: Optional[str] = None
     bio: Optional[str] = None
     photo_url: Optional[str] = None
+    ground_name: Optional[str] = None
+    ground_address: Optional[str] = None
+    contact_phone: Optional[str] = None
+    contact_email: Optional[str] = None
     verified: bool = False
 
 
@@ -1075,6 +1088,10 @@ def _serialize_brand(db: Session) -> BrandOut:
         display_name=row.display_name if row else None,
         bio=row.bio if row else None,
         photo_url=row.photo_url if row else None,
+        ground_name=row.ground_name if row else None,
+        ground_address=row.ground_address if row else None,
+        contact_phone=row.contact_phone if row else None,
+        contact_email=row.contact_email if row else None,
         verified=verified,
     )
 
@@ -1090,6 +1107,10 @@ def update_brand(
     request: Request,
     display_name: Optional[str] = Form(None),
     bio: Optional[str] = Form(None),
+    ground_name: Optional[str] = Form(None),
+    ground_address: Optional[str] = Form(None),
+    contact_phone: Optional[str] = Form(None),
+    contact_email: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     auth=Depends(require_admin),
@@ -1102,6 +1123,11 @@ def update_brand(
         bio = bio.strip()
         if len(bio) > MAX_BRAND_BIO_LENGTH:
             raise HTTPException(status_code=400, detail=f"Bio exceeds {MAX_BRAND_BIO_LENGTH} character limit.")
+
+    ground_name = _clean_text(ground_name, 120, "Home ground name")
+    ground_address = _clean_text(ground_address, 250, "Home ground address")
+    contact_phone = _clean_text(contact_phone, 40, "Phone")
+    contact_email = _clean_text(contact_email, 120, "Email")
 
     photo_url = None
     if file is not None:
@@ -1117,9 +1143,132 @@ def update_brand(
         row.bio = bio or None
     if photo_url is not None:
         row.photo_url = photo_url
+    if ground_name is not None:
+        row.ground_name = ground_name or None
+    if ground_address is not None:
+        row.ground_address = ground_address or None
+    if contact_phone is not None:
+        row.contact_phone = contact_phone or None
+    if contact_email is not None:
+        row.contact_email = contact_email or None
     row.updated_at = datetime.utcnow()
     db.commit()
     return _serialize_brand(db)
+
+
+# ---------- Events ----------
+
+class EventIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    location: Optional[str] = Field(default=None, max_length=120)
+    starts_on: date_type
+    ends_on: Optional[date_type] = None
+
+
+class EventUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    location: Optional[str] = Field(default=None, max_length=120)
+    starts_on: Optional[date_type] = None
+    ends_on: Optional[date_type] = None
+
+
+class EventOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    description: Optional[str] = None
+    location: Optional[str] = None
+    starts_on: date_type
+    ends_on: Optional[date_type] = None
+
+    class Config:
+        from_attributes = True
+
+
+def _check_event_dates(starts_on: date_type, ends_on: Optional[date_type]):
+    if ends_on is not None and ends_on < starts_on:
+        raise HTTPException(status_code=400, detail="End date cannot be before the start date.")
+
+
+@app.get("/events", response_model=List[EventOut])
+def list_events(include_past: bool = Query(False), db: Session = Depends(get_db)):
+    query = db.query(Event)
+    if not include_past:
+        today = datetime.utcnow().date()
+        query = query.filter(func.coalesce(Event.ends_on, Event.starts_on) >= today)
+    return query.order_by(Event.starts_on.asc(), Event.created_at.asc()).all()
+
+
+@app.post("/admin/events", response_model=EventOut, status_code=201)
+@limiter.limit("60/hour")
+def create_event(
+    request: Request,
+    body: EventIn,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Title cannot be blank.")
+    _check_event_dates(body.starts_on, body.ends_on)
+    event = Event(
+        title=title,
+        description=(body.description or "").strip() or None,
+        location=(body.location or "").strip() or None,
+        starts_on=body.starts_on,
+        ends_on=body.ends_on,
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@app.patch("/admin/events/{event_id}", response_model=EventOut)
+def update_event(
+    event_id: uuid.UUID,
+    body: EventUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    provided = body.model_fields_set
+    if "title" in provided:
+        title = (body.title or "").strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Title cannot be blank.")
+        event.title = title
+    if "description" in provided:
+        event.description = (body.description or "").strip() or None
+    if "location" in provided:
+        event.location = (body.location or "").strip() or None
+    if "starts_on" in provided:
+        if body.starts_on is None:
+            raise HTTPException(status_code=400, detail="Start date cannot be empty.")
+        event.starts_on = body.starts_on
+    if "ends_on" in provided:
+        event.ends_on = body.ends_on
+    _check_event_dates(event.starts_on, event.ends_on)
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@app.delete("/admin/events/{event_id}", status_code=204)
+def delete_event(
+    event_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    db.delete(event)
+    db.commit()
+    return
 
 
 @app.get("/admin/me")

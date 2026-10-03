@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from sqlalchemy import (
     Column, String, Text, DateTime, Integer, ForeignKey,
-    UniqueConstraint, CheckConstraint, Boolean
+    UniqueConstraint, CheckConstraint, Boolean, Date
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
@@ -139,4 +139,19 @@ class BrandProfile(Base):
     display_name = Column(String, nullable=True)
     bio = Column(Text, nullable=True)
     photo_url = Column(String, nullable=True)
+    ground_name = Column(String, nullable=True)
+    ground_address = Column(String, nullable=True)
+    contact_phone = Column(String, nullable=True)
+    contact_email = Column(String, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Event(Base):
+    __tablename__ = "events"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    location = Column(String, nullable=True)
+    starts_on = Column(Date, nullable=False)
+    ends_on = Column(Date, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
