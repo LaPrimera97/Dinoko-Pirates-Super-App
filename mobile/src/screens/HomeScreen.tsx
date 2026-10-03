@@ -18,6 +18,8 @@ import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
 import { getStatuses, Status } from '../api/statuses';
+import { getBrand, Brand } from '../api/brand';
+import BrandHeader from '../components/BrandHeader';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -178,6 +180,7 @@ export default function HomeScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Status[]>([]);
+  const [brand, setBrand] = useState<Brand | null>(null);
   const [viewerVisible, setViewerVisible] = useState(false);
   const [feedScrollEnabled, setFeedScrollEnabled] = useState(true);
 
@@ -198,6 +201,15 @@ export default function HomeScreen() {
     }
   }, [token]);
 
+  const loadBrand = useCallback(async () => {
+    try {
+      const data = await getBrand();
+      setBrand(data);
+    } catch {
+      return;
+    }
+  }, []);
+
   const loadStatuses = useCallback(async () => {
     try {
       const data = await getStatuses();
@@ -215,7 +227,8 @@ export default function HomeScreen() {
     useCallback(() => {
       loadPosts(activeSort);
       loadStatuses();
-    }, [activeSort, loadPosts, loadStatuses])
+      loadBrand();
+    }, [activeSort, loadPosts, loadStatuses, loadBrand])
   );
 
   const handleLike = async (postId: string) => {
@@ -239,6 +252,8 @@ export default function HomeScreen() {
         <Text style={styles.headerTitle}>Dinoko Pirates</Text>
         <View style={{ width: 24 }} />
       </View>
+
+      <BrandHeader brand={brand} />
 
       {statuses.length > 0 && (
         <View style={styles.statusRow}>
