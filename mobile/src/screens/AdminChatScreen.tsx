@@ -1,6 +1,6 @@
 import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -106,10 +106,11 @@ export default function AdminChatScreen() {
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
 
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder);
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recorderState = useAudioRecorderState(recorder, 100);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingPaused, setRecordingPaused] = useState(false);
+  const [sendAfterRecording, setSendAfterRecording] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -206,6 +207,18 @@ export default function AdminChatScreen() {
     }
   };
 
+  const sendRecording = async () => {
+    await stopRecording();
+    if (recorder.uri) setSendAfterRecording(true);
+  };
+
+  useEffect(() => {
+    if (sendAfterRecording && pendingAttachment) {
+      setSendAfterRecording(false);
+      handleSend();
+    }
+  }, [sendAfterRecording, pendingAttachment]);
+
   const cancelRecording = async () => {
     await recorder.stop();
     setRecordingActive(false);
@@ -236,7 +249,7 @@ export default function AdminChatScreen() {
       />
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {pendingAttachment && (
+        {pendingAttachment && !((isSending || sendAfterRecording) && pendingAttachment.mimeType.startsWith('audio/')) && (
           <View style={styles.attachmentPreview}>
             {pendingAttachment.mimeType.startsWith('image/') ? (
               <Image source={{ uri: pendingAttachment.uri }} style={styles.attachmentThumb} />
@@ -255,10 +268,11 @@ export default function AdminChatScreen() {
         {recordingActive ? (
           <RecorderBar
             durationMillis={recorderState.durationMillis}
+            metering={recorderState.metering}
             paused={recordingPaused}
             onCancel={cancelRecording}
             onTogglePause={toggleRecordingPause}
-            onStop={stopRecording}
+            onSend={sendRecording}
           />
         ) : (
           <View style={styles.composerRow}>

@@ -1,7 +1,10 @@
-﻿import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+﻿import { useEffect, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
+
+const BAR_COUNT = 40;
+const MIN_DB = -50;
 
 function formatTime(totalSeconds: number) {
   const safeSeconds = Number.isFinite(totalSeconds) && totalSeconds > 0 ? totalSeconds : 0;
@@ -10,80 +13,98 @@ function formatTime(totalSeconds: number) {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
+function toLevel(db: number) {
+  const level = (db - MIN_DB) / -MIN_DB;
+  return Math.max(0, Math.min(1, level));
+}
+
 type Props = {
   durationMillis: number;
+  metering?: number;
   paused: boolean;
   onCancel: () => void;
   onTogglePause: () => void;
-  onStop: () => void;
+  onSend: () => void;
 };
 
-export default function RecorderBar({ durationMillis, paused, onCancel, onTogglePause, onStop }: Props) {
-  const pulse = useRef(new Animated.Value(1)).current;
+export default function RecorderBar({ durationMillis, metering, paused, onCancel, onTogglePause, onSend }: Props) {
+  const [levels, setLevels] = useState<number[]>([]);
 
   useEffect(() => {
-    if (paused) {
-      pulse.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.25, duration: 600, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [paused, pulse]);
+    if (paused || metering === undefined) return;
+    setLevels((prev) => [...prev, toLevel(metering)].slice(-BAR_COUNT));
+  }, [metering, durationMillis, paused]);
+
+  const padding = new Array<number>(Math.max(0, BAR_COUNT - levels.length)).fill(0);
+  const bars = [...padding, ...levels];
 
   return (
-    <View style={styles.row}>
-      <TouchableOpacity onPress={onCancel} style={styles.roundButton} hitSlop={8}>
-        <Ionicons name="trash-outline" size={22} color={colors.danger} />
-      </TouchableOpacity>
-      <View style={styles.pill}>
-        <Animated.View style={[styles.dot, { opacity: pulse }]} />
+    <View style={styles.panel}>
+      <View style={styles.topRow}>
         <Text style={styles.timer}>{formatTime(durationMillis / 1000)}</Text>
-        <Text style={styles.status}>{paused ? 'Paused' : 'Recording'}</Text>
-        <TouchableOpacity onPress={onTogglePause} hitSlop={8} style={styles.pauseButton}>
-          <Ionicons name={paused ? 'mic' : 'pause'} size={22} color={colors.textPrimary} />
+        <View style={[styles.wave, paused && styles.wavePaused]}>
+          {bars.map((level, index) => (
+            <View
+              key={index}
+              style={[styles.bar, { height: 3 + level * 34, opacity: level === 0 ? 0.35 : 1 }]}
+            />
+          ))}
+        </View>
+      </View>
+      <View style={styles.bottomRow}>
+        <TouchableOpacity onPress={onCancel} style={styles.trashButton} hitSlop={8}>
+          <Ionicons name="trash-outline" size={22} color={colors.danger} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={onTogglePause} style={styles.pausePill}>
+          <Ionicons name={paused ? 'mic' : 'pause'} size={20} color={colors.textPrimary} />
+          <Text style={styles.pauseLabel}>{paused ? 'Resume' : 'Pause'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={onSend} style={styles.sendButton} hitSlop={8}>
+          <Ionicons name="send" size={20} color={colors.white} />
         </TouchableOpacity>
       </View>
-      <TouchableOpacity onPress={onStop} style={styles.stopButton} hitSlop={8}>
-        <Ionicons name="stop" size={20} color={colors.white} />
-      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  roundButton: {
-    width: 40,
+  panel: { paddingVertical: 4, gap: 14 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 },
+  timer: { width: 62, fontSize: 24, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
+  wave: {
+    flex: 1,
     height: 40,
-    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  wavePaused: { opacity: 0.6 },
+  bar: { width: 3, borderRadius: 2, marginHorizontal: 1, backgroundColor: colors.textSecondary },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trashButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pill: {
+  pausePill: {
     flex: 1,
-    height: 44,
-    borderRadius: 22,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    gap: 10,
+    justifyContent: 'center',
+    gap: 8,
   },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
-  timer: { fontSize: 16, color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  status: { flex: 1, fontSize: 13, color: colors.textSecondary },
-  pauseButton: { padding: 2 },
-  stopButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  pauseLabel: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  sendButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.voiceAccent,
     alignItems: 'center',
     justifyContent: 'center',
