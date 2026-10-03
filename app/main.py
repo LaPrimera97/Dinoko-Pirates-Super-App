@@ -694,7 +694,7 @@ def create_comment(
 
     if actor["kind"] == "admin" and body.parent_comment_id and parent.user_id:
         preview = body.content if len(body.content) <= 100 else body.content[:97] + "..."
-        _send_push_notification(db, parent.user_id, "Dinoko Pirates replied to your comment", preview)
+        _send_push_notification(db, parent.user_id, f"{_brand_name(db)} replied to your comment", preview)
 
     return CommentOut(
         id=comment.id,
@@ -950,7 +950,7 @@ def send_message(
         preview = content if content else "Sent an attachment"
         if len(preview) > 100:
             preview = preview[:97] + "..."
-        _send_push_notification(db, target_user_id, "New message from Dinoko Pirates", preview)
+        _send_push_notification(db, target_user_id, f"New message from {_brand_name(db)}", preview)
 
     return message
 
@@ -1040,6 +1040,19 @@ def delete_my_account(
     db.commit()
 
     return AccountDeleteAck(status="deleted")
+
+
+DEFAULT_BRAND_NAME = "Dinoko Pirates"
+
+
+def _brand_name(db: Session) -> str:
+    try:
+        row = db.query(BrandProfile).filter(BrandProfile.id == 1).first()
+    except Exception:
+        db.rollback()
+        return DEFAULT_BRAND_NAME
+    name = (row.display_name or "").strip() if row else ""
+    return name or DEFAULT_BRAND_NAME
 
 
 # ---------- Brand profile ----------
