@@ -1,3 +1,4 @@
+import ChatImage from '../components/ChatImage';
 import { useCallback, useState } from 'react';
 import {
   View,
@@ -75,22 +76,13 @@ function VoiceBubble({ uri, isMine }: { uri: string; isMine: boolean }) {
 }
 
 function MessageBubble({ message }: { message: Message }) {
-  const [imageAspectRatio, setImageAspectRatio] = useState(1);
   const isMine = message.sender === 'user';
 
   return (
     <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
       <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
         {message.media_type === 'image' && message.media_url && (
-          <Image
-            source={{ uri: message.media_url }}
-            style={[styles.imageAttachment, { aspectRatio: imageAspectRatio }]}
-            resizeMode="cover"
-            onLoad={(e) => {
-              const { width, height } = e.nativeEvent.source;
-              if (width && height) setImageAspectRatio(width / height);
-            }}
-          />
+          <ChatImage uri={message.media_url} style={styles.imageAttachment} />
         )}
         {message.media_type === 'voice' && message.media_url && (
           <VoiceBubble uri={message.media_url} isMine={isMine} />
