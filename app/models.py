@@ -155,3 +155,23 @@ class Event(Base):
     starts_on = Column(Date, nullable=False)
     ends_on = Column(Date, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CommentReaction(Base):
+    __tablename__ = "comment_reactions"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    comment_id = Column(UUID(as_uuid=True), ForeignKey("comments.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id", ondelete="CASCADE"), nullable=True)
+    emoji = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", name="uq_reaction_comment_user"),
+        UniqueConstraint("comment_id", "admin_id", name="uq_reaction_comment_admin"),
+        CheckConstraint(
+            "(user_id IS NOT NULL AND admin_id IS NULL) OR "
+            "(user_id IS NULL AND admin_id IS NOT NULL)",
+            name="ck_reaction_single_actor"
+        ),
+    )

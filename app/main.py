@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from supabase import create_client, Client
 from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -634,6 +635,30 @@ class CommentCreate(BaseModel):
         return v
 
 
+ALLOWED_REACTIONS = [
+    "\u2764\ufe0f",
+    "\U0001F44D",
+    "\U0001F602",
+    "\U0001F62E",
+    "\U0001F622",
+    "\U0001F525",
+    "\U0001F44F",
+    "\U0001F64F",
+]
+
+
+class ReactionCount(BaseModel):
+    emoji: str
+    count: int
+
+
+def _reaction_list(counts: dict) -> List[ReactionCount]:
+    return [
+        ReactionCount(emoji=emoji, count=count)
+        for emoji, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+
+
 class CommentOut(BaseModel):
     id: uuid.UUID
     post_id: uuid.UUID
@@ -644,6 +669,8 @@ class CommentOut(BaseModel):
     content: str
     is_deleted: bool
     created_at: datetime
+    reactions: List[ReactionCount] = []
+    my_reaction: Optional[str] = None
     replies: List["CommentOut"] = []
 
     class Config:
@@ -709,7 +736,25 @@ def create_comment(
     )
 
 
-def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut]:
+def _build_comment_tree(
+    comments: List[Comment], db: Session, viewer: Optional[dict] = None
+) -> List[CommentOut]:
+    comment_ids = [c.id for c in comments]
+    reaction_rows = (
+        db.query(CommentReaction).filter(CommentReaction.comment_id.in_(comment_ids)).all()
+        if comment_ids else []
+    )
+    counts_by_comment: dict = {}
+    mine_by_comment: dict = {}
+    for reaction in reaction_rows:
+        bucket = counts_by_comment.setdefault(reaction.comment_id, {})
+        bucket[reaction.emoji] = bucket.get(reaction.emoji, 0) + 1
+        if viewer is not None and (
+            (viewer["kind"] == "user" and reaction.user_id == viewer["id"])
+            or (viewer["kind"] == "admin" and reaction.admin_id == viewer["id"])
+        ):
+            mine_by_comment[reaction.comment_id] = reaction.emoji
+
     user_ids = {c.user_id for c in comments if c.user_id}
     admin_ids = {c.admin_id for c in comments if c.admin_id}
 
@@ -751,6 +796,8 @@ def _build_comment_tree(comments: List[Comment], db: Session) -> List[CommentOut
             content="[deleted]" if c.is_deleted else c.content,
             is_deleted=c.is_deleted,
             created_at=c.created_at,
+            reactions=_reaction_list(counts_by_comment.get(c.id, {})),
+            my_reaction=mine_by_comment.get(c.id),
             replies=[build(child) for child in child_nodes],
         )
 
@@ -764,6 +811,7 @@ def list_comments(
     db: Session = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    auth=Depends(optional_auth),
 ):
     post = db.query(Post).filter(Post.id == post_id).first()
     if not post:
@@ -773,10 +821,96 @@ def list_comments(
     # Full nested tree, sorted top-level threads oldest-first. We paginate by
     # top-level thread (not by raw row) so a page break never splits a
     # comment from its own replies.
-    full_tree = _build_comment_tree(comments, db)
+    full_tree = _build_comment_tree(comments, db, _optional_actor(db, auth))
     total = len(full_tree)
     page = full_tree[offset: offset + limit]
     return PaginatedComments(items=page, total=total)
+
+
+def _optional_actor(db: Session, auth) -> Optional[dict]:
+    if not auth:
+        return None
+    auth_uid = auth["user"].id
+    admin = db.query(Admin).filter(Admin.auth_uid == auth_uid).first()
+    if admin:
+        return {"kind": "admin", "id": admin.id}
+    user = db.query(User).filter(User.auth_uid == auth_uid).first()
+    if user:
+        return {"kind": "user", "id": user.id}
+    return None
+
+
+class ReactionIn(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+class ReactionOut(BaseModel):
+    reactions: List[ReactionCount]
+    my_reaction: Optional[str] = None
+
+
+def _reaction_summary(db: Session, comment_id: uuid.UUID, actor: dict) -> ReactionOut:
+    rows = db.query(CommentReaction).filter(CommentReaction.comment_id == comment_id).all()
+    counts: dict = {}
+    mine = None
+    for reaction in rows:
+        counts[reaction.emoji] = counts.get(reaction.emoji, 0) + 1
+        if (actor["kind"] == "user" and reaction.user_id == actor["id"]) or (
+            actor["kind"] == "admin" and reaction.admin_id == actor["id"]
+        ):
+            mine = reaction.emoji
+    return ReactionOut(reactions=_reaction_list(counts), my_reaction=mine)
+
+
+@app.post("/comments/{comment_id}/reaction", response_model=ReactionOut)
+@limiter.limit("120/minute")
+def react_to_comment(
+    request: Request,
+    comment_id: uuid.UUID,
+    body: ReactionIn,
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    if body.emoji not in ALLOWED_REACTIONS:
+        raise HTTPException(status_code=400, detail="That reaction is not supported.")
+
+    comment = (
+        db.query(Comment)
+        .filter(Comment.id == comment_id, Comment.is_deleted.is_(False))
+        .first()
+    )
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comment not found")
+
+    actor_filter = (
+        CommentReaction.user_id == actor["id"]
+        if actor["kind"] == "user"
+        else CommentReaction.admin_id == actor["id"]
+    )
+    existing = (
+        db.query(CommentReaction)
+        .filter(CommentReaction.comment_id == comment_id, actor_filter)
+        .first()
+    )
+    if existing and existing.emoji == body.emoji:
+        db.delete(existing)
+    elif existing:
+        existing.emoji = body.emoji
+    else:
+        db.add(
+            CommentReaction(
+                comment_id=comment_id,
+                user_id=actor["id"] if actor["kind"] == "user" else None,
+                admin_id=actor["id"] if actor["kind"] == "admin" else None,
+                emoji=body.emoji,
+            )
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Please try again.")
+    return _reaction_summary(db, comment_id, actor)
 
 
 @app.delete("/comments/{comment_id}", status_code=204)
