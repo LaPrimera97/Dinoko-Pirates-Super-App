@@ -1,3 +1,4 @@
+import { useBrand } from '../context/BrandContext';
 import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
 import { useCallback, useState, useEffect } from 'react';
@@ -106,6 +107,7 @@ export default function AdminChatScreen() {
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
 
+  const { name: brandName } = useBrand();
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const recorderState = useAudioRecorderState(recorder, 100);
   const [recordingActive, setRecordingActive] = useState(false);
@@ -281,7 +283,7 @@ export default function AdminChatScreen() {
             </TouchableOpacity>
             <TextInput
               style={styles.input}
-              placeholder="Reply as Dinoko Pirates..."
+              placeholder={`Reply as ${brandName}...`}
               placeholderTextColor={colors.placeholder}
               value={draft}
               onChangeText={setDraft}

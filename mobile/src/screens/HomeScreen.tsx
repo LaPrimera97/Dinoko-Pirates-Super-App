@@ -1,3 +1,5 @@
+import { useBrand } from '../context/BrandContext';
+import BrandName from '../components/BrandName';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -18,7 +20,6 @@ import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
 import { getStatuses, Status } from '../api/statuses';
-import { getBrand, Brand } from '../api/brand';
 import BrandHeader from '../components/BrandHeader';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
@@ -77,12 +78,14 @@ function PostCard({
     onPress();
   };
 
+  const { name: brandName } = useBrand();
+
   const handleShare = async () => {
     try {
       await Share.share({
         message: post.caption
           ? `${post.caption}\n\n${post.media_url ?? ''}`.trim()
-          : post.media_url ?? 'Check out this post from Dinoko Pirates',
+          : post.media_url ?? `Check out this post from ${brandName}`,
       });
     } catch {
       // Share sheet dismissed/cancelled -- nothing to do.
@@ -108,7 +111,7 @@ function PostCard({
         )}
         <View>
           <View style={styles.postAuthorRow}>
-            <Text style={styles.postAuthor}>{post.admin_username ?? 'Dinoko Pirates'}</Text>
+            <Text style={styles.postAuthor}>{post.admin_username ?? <BrandName />}</Text>
             {post.admin_verified && (
               <Ionicons name="checkmark-circle" size={14} color={colors.accent} style={styles.verifiedBadge} />
             )}
@@ -180,7 +183,7 @@ export default function HomeScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Status[]>([]);
-  const [brand, setBrand] = useState<Brand | null>(null);
+  const { brand, refreshBrand } = useBrand();
   const [viewerVisible, setViewerVisible] = useState(false);
   const [feedScrollEnabled, setFeedScrollEnabled] = useState(true);
 
@@ -201,15 +204,6 @@ export default function HomeScreen() {
     }
   }, [token]);
 
-  const loadBrand = useCallback(async () => {
-    try {
-      const data = await getBrand();
-      setBrand(data);
-    } catch {
-      return;
-    }
-  }, []);
-
   const loadStatuses = useCallback(async () => {
     try {
       const data = await getStatuses();
@@ -227,8 +221,8 @@ export default function HomeScreen() {
     useCallback(() => {
       loadPosts(activeSort);
       loadStatuses();
-      loadBrand();
-    }, [activeSort, loadPosts, loadStatuses, loadBrand])
+      refreshBrand();
+    }, [activeSort, loadPosts, loadStatuses, refreshBrand])
   );
 
   const handleLike = async (postId: string) => {
@@ -249,7 +243,7 @@ export default function HomeScreen() {
         <TouchableOpacity onPress={() => navigation.dispatch(DrawerActions.openDrawer())}>
           <Ionicons name="menu" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Dinoko Pirates</Text>
+        <BrandName style={styles.headerTitle} />
         <View style={{ width: 24 }} />
       </View>
 
@@ -264,7 +258,7 @@ export default function HomeScreen() {
                 style={styles.statusThumb}
               />
             </View>
-            <Text style={styles.statusLabel}>Dinoko Pirates</Text>
+            <BrandName style={styles.statusLabel} />
           </TouchableOpacity>
         </View>
       )}

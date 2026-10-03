@@ -1,3 +1,4 @@
+import BrandName from '../components/BrandName';
 ﻿import { useState } from 'react';
 import {
   View,
@@ -43,7 +44,7 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Text style={styles.title}>Dinoko Pirates</Text>
+      <BrandName style={styles.title} />
 
       <TextInput
         style={styles.input}

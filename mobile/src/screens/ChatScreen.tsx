@@ -1,3 +1,4 @@
+import BrandName from '../components/BrandName';
 import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
 import { useCallback, useState, useEffect } from 'react';
@@ -266,7 +267,7 @@ export default function ChatScreen() {
           data={messages}
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
-            <Text style={styles.placeholder}>Say hello to Dinoko Pirates!</Text>
+            <Text style={styles.placeholder}>Say hello to <BrandName />!</Text>
           }
           ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
           renderItem={({ item }) => <MessageBubble message={item} />}

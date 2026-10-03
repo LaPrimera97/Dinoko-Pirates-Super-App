@@ -1,3 +1,4 @@
+import { useBrand } from '../context/BrandContext';
 ﻿import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +25,7 @@ const BIO_MAX = 500;
 
 export default function AdminBrandScreen() {
   const { token } = useAuth();
+  const { setBrand } = useBrand();
   const scrollRef = useRef<ScrollView>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -87,6 +89,7 @@ export default function AdminBrandScreen() {
       const brand = await updateBrand(token, { displayName: name, bio, image: newImage });
       setPhotoUrl(brand.photo_url);
       setNewImage(null);
+      setBrand(brand);
       Alert.alert('Saved', 'Your brand profile has been updated.');
     } catch (e: any) {
       setError(e.message ?? 'Could not save the brand profile.');
