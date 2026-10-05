@@ -265,21 +265,9 @@ export default function HomeScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <BrandHeader brand={brand} />
+      <BrandHeader brand={brand} hasStatus={statuses.length > 0} onPhotoPress={() => setViewerVisible(true)} />
 
-      {statuses.length > 0 && (
-        <View style={styles.statusRow}>
-          <TouchableOpacity style={styles.statusBubbleWrap} onPress={() => setViewerVisible(true)}>
-            <View style={styles.statusRing}>
-              <Image
-                source={{ uri: statuses[0].media_url }}
-                style={styles.statusThumb}
-              />
-            </View>
-            <BrandName style={styles.statusLabel} />
-          </TouchableOpacity>
-        </View>
-      )}
+
 
       <View style={styles.filterRow}>
         {FILTERS.map((filter) => (
