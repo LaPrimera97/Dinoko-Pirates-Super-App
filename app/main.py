@@ -278,6 +278,22 @@ def _upload_post_image(file: UploadFile):
     return url, path
 
 
+def _delete_stored_media(media_url: Optional[str]) -> None:
+    """Best-effort removal of a file from the media bucket, given its public URL."""
+    if not media_url:
+        return
+    marker = f"/{POST_MEDIA_BUCKET}/"
+    if marker not in media_url:
+        return
+    path = media_url.split(marker, 1)[1].split("?", 1)[0]
+    if not path:
+        return
+    try:
+        supabase_admin.storage.from_(POST_MEDIA_BUCKET).remove([path])
+    except Exception:
+        pass
+
+
 ALLOWED_REACTIONS = [
     "\u2764\ufe0f",
     "\U0001F602",
@@ -452,10 +468,12 @@ def delete_post(
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
 
+    media_url = post.media_url
     # Likes and comments on this post are removed automatically via
     # ON DELETE CASCADE (see migration d3f8a1c92b47).
     db.delete(post)
     db.commit()
+    _delete_stored_media(media_url)
     return
 
 
@@ -1019,8 +1037,10 @@ def delete_status(
     if not status_row:
         raise HTTPException(status_code=404, detail="Status not found")
 
+    media_url = status_row.media_url
     db.delete(status_row)
     db.commit()
+    _delete_stored_media(media_url)
     return
 
 
