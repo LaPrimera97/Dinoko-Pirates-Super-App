@@ -1,4 +1,4 @@
-export const API_BASE_URL = 'https://web-production-020c85.up.railway.app';
+﻿export const API_BASE_URL = 'https://dinoko-pirates-super-app.onrender.com';
 
 export class ApiError extends Error {
   status: number;
