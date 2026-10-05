@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
-import { getPost, toggleLike, Post } from '../api/posts';
+import { getPost, reactToPost, Post } from '../api/posts';
 import {
   getComments,
   createComment,
@@ -257,15 +257,26 @@ export default function PostDetailScreen() {
     ]);
   };
 
-  const handleLike = async () => {
+  const [postPickerOpen, setPostPickerOpen] = useState(false);
+
+  const handleReactToPost = async (emoji: string) => {
     if (!token || !post) return;
+    setPostPickerOpen(false);
     try {
-      const result = await toggleLike(post.id, token);
-      setPost({ ...post, like_count: result.like_count });
+      const result = await reactToPost(post.id, emoji, token);
+      setPost({
+        ...post,
+        reactions: result.reactions,
+        my_reaction: result.my_reaction,
+        like_count: result.like_count,
+        liked: result.my_reaction !== null,
+      });
     } catch {
       // Silently ignore -- consistent with the feed's like button.
     }
   };
+
+  const handleLike = () => handleReactToPost(post?.my_reaction ?? REACTION_EMOJIS[0]);
 
   const handleSubmit = async () => {
     if (!token || !draft.trim() || isSubmitting) return;
@@ -313,8 +324,8 @@ export default function PostDetailScreen() {
               />
             )}
             <View style={styles.postFooter}>
-              <TouchableOpacity style={styles.footerItem} onPress={handleLike}>
-                <Ionicons name="heart" size={18} color={colors.like} />
+              <TouchableOpacity style={styles.footerItem} onPress={handleLike} onLongPress={() => setPostPickerOpen(true)} delayLongPress={300}>
+                {post?.my_reaction ? (<Text style={{ fontSize: 18 }}>{post.my_reaction}</Text>) : (<Ionicons name="heart-outline" size={18} color={colors.textSecondary} />)}
                 <Text style={styles.footerText}>{post?.like_count ?? 0}</Text>
               </TouchableOpacity>
               <View style={styles.footerItem}>
@@ -328,6 +339,24 @@ export default function PostDetailScreen() {
                 </TouchableOpacity>
               )}
             </View>
+            {(post?.reactions ?? []).length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
+                {(post?.reactions ?? []).map((r) => (
+                  <Text key={r.emoji} style={styles.footerText}>
+                    {r.emoji} {r.count}
+                  </Text>
+                ))}
+              </View>
+            )}
+            {postPickerOpen && (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginHorizontal: 16, marginBottom: 8, paddingVertical: 6, borderRadius: 28, backgroundColor: colors.surface }}>
+                {REACTION_EMOJIS.map((emoji) => (
+                  <TouchableOpacity key={emoji} style={{ paddingHorizontal: 10, paddingVertical: 6 }} onPress={() => handleReactToPost(emoji)}>
+                    <Text style={{ fontSize: 26 }}>{emoji}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             {error && <Text style={styles.error}>{error}</Text>}
             <Text style={styles.commentsHeading}>Comments</Text>
           </View>
