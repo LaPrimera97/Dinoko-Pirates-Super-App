@@ -1,4 +1,4 @@
-﻿import { useBrand } from '../context/BrandContext';
+import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -210,12 +210,12 @@ export default function HomeScreen() {
 
   const loadStatuses = useCallback(async () => {
     try {
-      const data = await getStatuses();
+      const data = await getStatuses(token);
       setStatuses(data);
     } catch {
       // Non-critical -- the feed still works without the status ring.
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     loadPosts(activeSort);
@@ -333,6 +333,14 @@ export default function HomeScreen() {
         statuses={statuses}
         visible={viewerVisible}
         onClose={() => setViewerVisible(false)}
+        token={token}
+        canReact={role !== 'admin'}
+        showCounts={role === 'admin'}
+        onStatusChange={(statusId, reactions, myReaction) =>
+          setStatuses((prev) =>
+            prev.map((s) => (s.id === statusId ? { ...s, reactions, my_reaction: myReaction } : s))
+          )
+        }
       />
     </View>
   );
