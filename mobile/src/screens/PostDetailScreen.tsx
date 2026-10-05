@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,6 +58,8 @@ function CommentItem({
   canReport,
   onReport,
   onReact,
+  openPickerId,
+  onPickerChange,
 }: {
   comment: Comment;
   depth: number;
@@ -66,12 +69,14 @@ function CommentItem({
   canReport: boolean;
   onReport: (comment: Comment) => void;
   onReact: (comment: Comment, emoji: string) => void;
+  openPickerId: string | null;
+  onPickerChange: (id: string | null) => void;
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerOpen = openPickerId === comment.id;
 
   return (
     <View style={{ marginLeft: depth * 16 }}>
-      <View style={styles.commentRow}>
+      <Pressable style={styles.commentRow} onPress={() => onPickerChange(null)}>
         <View style={styles.commentAuthorRow}>
           <Text style={styles.commentAuthor}>{comment.author_username}</Text>
           {comment.author_verified && (
@@ -99,7 +104,7 @@ function CommentItem({
               <TouchableOpacity
                 key={emoji}
                 onPress={() => {
-                  setPickerOpen(false);
+                  onPickerChange(null);
                   onReact(comment, emoji);
                 }}
               >
@@ -111,7 +116,7 @@ function CommentItem({
         <View style={styles.commentActions}>
           <TouchableOpacity
             onPress={() => onReact(comment, comment.my_reaction ?? REACTION_EMOJIS[0])}
-            onLongPress={() => setPickerOpen((open) => !open)}
+            onLongPress={() => onPickerChange(pickerOpen ? null : comment.id)}
             delayLongPress={300}
           >
             <Text style={[styles.replyLink, comment.my_reaction ? styles.reactedLink : null]}>
@@ -134,7 +139,7 @@ function CommentItem({
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </Pressable>
       {comment.replies.map((reply) => (
         <CommentItem
           key={reply.id}
@@ -146,6 +151,8 @@ function CommentItem({
           canReport={canReport}
           onReport={onReport}
           onReact={onReact}
+          openPickerId={openPickerId}
+          onPickerChange={onPickerChange}
         />
       ))}
     </View>
@@ -210,6 +217,7 @@ export default function PostDetailScreen() {
   };
 
   const handleReact = async (comment: Comment, emoji: string) => {
+    setOpenPickerId(null);
     if (!token) return;
     try {
       const result = await reactToComment(comment.id, emoji, token);
@@ -257,7 +265,9 @@ export default function PostDetailScreen() {
     ]);
   };
 
-  const [postPickerOpen, setPostPickerOpen] = useState(false);
+  const [openPickerId, setOpenPickerId] = useState<string | null>(null);
+  const postPickerOpen = openPickerId === 'post';
+  const setPostPickerOpen = (open: boolean) => setOpenPickerId(open ? 'post' : null);
 
   const handleReactToPost = async (emoji: string) => {
     if (!token || !post) return;
@@ -305,10 +315,12 @@ export default function PostDetailScreen() {
     >
       <FlatList
         style={styles.list}
+        extraData={openPickerId}
+        onScrollBeginDrag={() => setOpenPickerId(null)}
         data={comments}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={
-          <View>
+          <Pressable onPress={() => setOpenPickerId(null)}>
             {post?.caption && (
               <ExpandableText text={post.caption} numberOfLines={3} style={styles.caption} />
             )}
@@ -359,7 +371,7 @@ export default function PostDetailScreen() {
             )}
             {error && <Text style={styles.error}>{error}</Text>}
             <Text style={styles.commentsHeading}>Comments</Text>
-          </View>
+          </Pressable>
         }
         ListEmptyComponent={<Text style={styles.placeholder}>No comments yet -- be the first.</Text>}
         renderItem={({ item }) => (
@@ -372,6 +384,8 @@ export default function PostDetailScreen() {
             canReport={role !== 'admin'}
             onReport={handleReportComment}
             onReact={handleReact}
+            openPickerId={openPickerId}
+            onPickerChange={setOpenPickerId}
           />
         )}
       />

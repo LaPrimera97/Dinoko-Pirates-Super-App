@@ -45,22 +45,25 @@ function PostCard({
   post,
   onPress,
   onReact,
+  pickerOpen,
+  onPickerChange,
 }: {
   post: Post;
   onPress: () => void;
   onReact: (emoji: string) => void;
+  pickerOpen: boolean;
+  onPickerChange: (open: boolean) => void;
 }) {
   const [aspectRatio, setAspectRatio] = useState(1);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const reactions = post.reactions ?? [];
 
   const handleLikePress = () => {
-    setPickerOpen(false);
+    onPickerChange(false);
     onReact(post.my_reaction ?? REACTION_EMOJIS[0]);
   };
 
   const handlePick = (emoji: string) => {
-    setPickerOpen(false);
+    onPickerChange(false);
     onReact(emoji);
   };
 
@@ -153,7 +156,7 @@ function PostCard({
         <TouchableOpacity
           style={styles.actionButton}
           onPress={handleLikePress}
-          onLongPress={() => setPickerOpen(true)}
+          onLongPress={() => onPickerChange(true)}
           delayLongPress={300}
         >
           {post.my_reaction ? (
@@ -190,6 +193,7 @@ export default function HomeScreen() {
   const [statuses, setStatuses] = useState<Status[]>([]);
   const { brand, refreshBrand } = useBrand();
   const [viewerVisible, setViewerVisible] = useState(false);
+  const [pickerPostId, setPickerPostId] = useState<string | null>(null);
 
   const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
 
@@ -305,6 +309,8 @@ export default function HomeScreen() {
           style={styles.feed}
           data={posts}
           keyExtractor={(item) => item.id}
+          extraData={pickerPostId}
+          onScrollBeginDrag={() => setPickerPostId(null)}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
@@ -313,8 +319,16 @@ export default function HomeScreen() {
           renderItem={({ item }) => (
             <PostCard
               post={item}
-              onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
+              onPress={() => {
+                if (pickerPostId) {
+                  setPickerPostId(null);
+                  return;
+                }
+                navigation.navigate('PostDetail', { postId: item.id });
+              }}
               onReact={(emoji) => handleReact(item.id, emoji)}
+              pickerOpen={pickerPostId === item.id}
+              onPickerChange={(open) => setPickerPostId(open ? item.id : null)}
             />
           )}
         />

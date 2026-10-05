@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Alert,
+  KeyboardAvoidingView,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
@@ -71,57 +72,60 @@ export default function AdminCreateScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.toggleRow}>
-        <TouchableOpacity
-          style={[styles.toggleButton, target === 'post' && styles.toggleButtonActive]}
-          onPress={() => setTarget('post')}
-        >
-          <Text style={[styles.toggleText, target === 'post' && styles.toggleTextActive]}>Post</Text>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <View style={styles.toggleRow}>
+          <TouchableOpacity
+            style={[styles.toggleButton, target === 'post' && styles.toggleButtonActive]}
+            onPress={() => setTarget('post')}
+          >
+            <Text style={[styles.toggleText, target === 'post' && styles.toggleTextActive]}>Post</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.toggleButton, target === 'status' && styles.toggleButtonActive]}
+            onPress={() => setTarget('status')}
+          >
+            <Text style={[styles.toggleText, target === 'status' && styles.toggleTextActive]}>
+              Status (24h)
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={styles.imagePicker} onPress={pickImage}>
+          {image ? (
+            <Image source={{ uri: image.uri }} style={styles.imagePreview} />
+          ) : (
+            <Text style={styles.imagePickerText}>Tap to choose an image</Text>
+          )}
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.toggleButton, target === 'status' && styles.toggleButtonActive]}
-          onPress={() => setTarget('status')}
-        >
-          <Text style={[styles.toggleText, target === 'status' && styles.toggleTextActive]}>
-            Status (24h)
-          </Text>
+
+        <TextInput
+          style={styles.captionInput}
+          placeholder="Write a caption (optional)"
+          placeholderTextColor={colors.placeholder}
+          value={caption}
+          onChangeText={setCaption}
+          multiline
+        />
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <TouchableOpacity style={styles.submitButton} onPress={submit} disabled={submitting}>
+          {submitting ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.submitText}>
+              {target === 'post' ? 'Publish Post' : 'Publish Status'}
+            </Text>
+          )}
         </TouchableOpacity>
-      </View>
-
-      <TouchableOpacity style={styles.imagePicker} onPress={pickImage}>
-        {image ? (
-          <Image source={{ uri: image.uri }} style={styles.imagePreview} />
-        ) : (
-          <Text style={styles.imagePickerText}>Tap to choose an image</Text>
-        )}
-      </TouchableOpacity>
-
-      <TextInput
-        style={styles.captionInput}
-        placeholder="Write a caption (optional)"
-        placeholderTextColor={colors.placeholder}
-        value={caption}
-        onChangeText={setCaption}
-        multiline
-      />
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <TouchableOpacity style={styles.submitButton} onPress={submit} disabled={submitting}>
-        {submitting ? (
-          <ActivityIndicator color={colors.white} />
-        ) : (
-          <Text style={styles.submitText}>
-            {target === 'post' ? 'Publish Post' : 'Publish Status'}
-          </Text>
-        )}
-      </TouchableOpacity>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: colors.surface },
   container: { padding: 24, backgroundColor: colors.surface, flexGrow: 1 },
   toggleRow: { flexDirection: 'row', marginBottom: 20, gap: 8 },
   toggleButton: {
