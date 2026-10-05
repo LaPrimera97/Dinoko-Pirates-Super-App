@@ -1,6 +1,6 @@
-import { useBrand } from '../context/BrandContext';
+﻿import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -18,7 +18,8 @@ import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
-import { getPosts, toggleLike, Post, FeedSort } from '../api/posts';
+import { getPosts, reactToPost, Post, FeedSort } from '../api/posts';
+import { REACTION_EMOJIS } from '../api/comments';
 import { getStatuses, Status } from '../api/statuses';
 import BrandHeader from '../components/BrandHeader';
 import { ApiError } from '../api/client';
@@ -43,39 +44,24 @@ function pluralize(count: number, noun: string) {
 function PostCard({
   post,
   onPress,
-  onLike,
-  onHoldStart,
-  onHoldEnd,
+  onReact,
 }: {
   post: Post;
   onPress: () => void;
-  onLike: () => void;
-  onHoldStart: () => void;
-  onHoldEnd: () => void;
+  onReact: (emoji: string) => void;
 }) {
   const [aspectRatio, setAspectRatio] = useState(1);
-  const isHoldRef = useRef(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const reactions = post.reactions ?? [];
 
-  const handlePressIn = () => {
-    isHoldRef.current = false;
-    onHoldStart();
+  const handleLikePress = () => {
+    setPickerOpen(false);
+    onReact(post.my_reaction ?? REACTION_EMOJIS[0]);
   };
 
-  const handleLongPress = () => {
-    isHoldRef.current = true;
-    onLike();
-  };
-
-  const handlePressOut = () => {
-    onHoldEnd();
-  };
-
-  const handlePress = () => {
-    if (isHoldRef.current) {
-      isHoldRef.current = false;
-      return;
-    }
-    onPress();
+  const handlePick = (emoji: string) => {
+    setPickerOpen(false);
+    onReact(emoji);
   };
 
   const { name: brandName } = useBrand();
@@ -93,14 +79,7 @@ function PostCard({
   };
 
   return (
-    <Pressable
-      style={styles.card}
-      delayLongPress={300}
-      onPressIn={handlePressIn}
-      onLongPress={handleLongPress}
-      onPressOut={handlePressOut}
-      onPress={handlePress}
-    >
+    <Pressable style={styles.card} onPress={onPress}>
       <View style={styles.postHeader}>
         {post.admin_avatar_url ? (
           <Image source={{ uri: post.admin_avatar_url }} style={styles.avatar} />
@@ -133,9 +112,17 @@ function PostCard({
           }}
         />
       )}
-      {(post.like_count > 0 || post.comment_count > 0) && (
+      {(reactions.length > 0 || post.like_count > 0 || post.comment_count > 0) && (
         <View style={styles.statsRow}>
-          {post.like_count > 0 ? (
+          {reactions.length > 0 ? (
+            <View style={styles.statsLeft}>
+              {reactions.map((r) => (
+                <Text key={r.emoji} style={styles.statsText}>
+                  {r.emoji} {r.count}
+                </Text>
+              ))}
+            </View>
+          ) : post.like_count > 0 ? (
             <View style={styles.statsLeft}>
               <Ionicons name="heart" size={14} color={colors.like} />
               <Text style={styles.statsText}>{pluralize(post.like_count, 'like')}</Text>
@@ -149,14 +136,32 @@ function PostCard({
         </View>
       )}
       <View style={styles.divider} />
+      {pickerOpen && (
+        <View style={styles.pickerRow}>
+          {REACTION_EMOJIS.map((emoji) => (
+            <TouchableOpacity
+              key={emoji}
+              style={[styles.pickerItem, post.my_reaction === emoji && styles.pickerItemActive]}
+              onPress={() => handlePick(emoji)}
+            >
+              <Text style={styles.pickerEmoji}>{emoji}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
       <View style={styles.actionBar}>
-        <TouchableOpacity style={styles.actionButton} onPress={onLike}>
-          <Ionicons
-            name={post.liked ? 'heart' : 'heart-outline'}
-            size={20}
-            color={post.liked ? colors.like : colors.textSecondary}
-          />
-          <Text style={[styles.actionText, post.liked && styles.actionTextLiked]}>Like</Text>
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={handleLikePress}
+          onLongPress={() => setPickerOpen(true)}
+          delayLongPress={300}
+        >
+          {post.my_reaction ? (
+            <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
+          ) : (
+            <Ionicons name="heart-outline" size={20} color={colors.textSecondary} />
+          )}
+          <Text style={[styles.actionText, post.my_reaction && styles.actionTextLiked]}>Like</Text>
         </TouchableOpacity>
         <View style={styles.actionDivider} />
         <TouchableOpacity style={styles.actionButton} onPress={onPress}>
@@ -185,7 +190,6 @@ export default function HomeScreen() {
   const [statuses, setStatuses] = useState<Status[]>([]);
   const { brand, refreshBrand } = useBrand();
   const [viewerVisible, setViewerVisible] = useState(false);
-  const [feedScrollEnabled, setFeedScrollEnabled] = useState(true);
 
   const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
 
@@ -225,15 +229,25 @@ export default function HomeScreen() {
     }, [activeSort, loadPosts, loadStatuses, refreshBrand])
   );
 
-  const handleLike = async (postId: string) => {
+  const handleReact = async (postId: string, emoji: string) => {
     if (!token) return;
     try {
-      const result = await toggleLike(postId, token);
+      const result = await reactToPost(postId, emoji, token);
       setPosts((prev) =>
-        prev.map((p) => (p.id === postId ? { ...p, like_count: result.like_count } : p))
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                reactions: result.reactions,
+                my_reaction: result.my_reaction,
+                like_count: result.like_count,
+                liked: result.my_reaction !== null,
+              }
+            : p
+        )
       );
     } catch {
-      // Silently ignore -- a failed like isn't worth interrupting the feed for.
+      // Silently ignore -- a failed reaction isn't worth interrupting the feed for.
     }
   };
 
@@ -291,7 +305,6 @@ export default function HomeScreen() {
           style={styles.feed}
           data={posts}
           keyExtractor={(item) => item.id}
-          scrollEnabled={feedScrollEnabled}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
@@ -301,9 +314,7 @@ export default function HomeScreen() {
             <PostCard
               post={item}
               onPress={() => navigation.navigate('PostDetail', { postId: item.id })}
-              onLike={() => handleLike(item.id)}
-              onHoldStart={() => setFeedScrollEnabled(false)}
-              onHoldEnd={() => setFeedScrollEnabled(true)}
+              onReact={(emoji) => handleReact(item.id, emoji)}
             />
           )}
         />
@@ -400,9 +411,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  statsLeft: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statsLeft: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', flexShrink: 1, gap: 10 },
   statsText: { fontSize: 13, color: colors.textSecondary },
   divider: { height: 1, backgroundColor: colors.border, marginHorizontal: 12 },
+  pickerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    marginHorizontal: 12,
+    marginVertical: 6,
+    paddingVertical: 6,
+    borderRadius: 28,
+    backgroundColor: colors.surface,
+  },
+  pickerItem: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
+  pickerItemActive: { backgroundColor: colors.border },
+  pickerEmoji: { fontSize: 26 },
+  reactionEmoji: { fontSize: 18 },
   actionBar: {
     flexDirection: 'row',
     alignItems: 'stretch',

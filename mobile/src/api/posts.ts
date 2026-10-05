@@ -1,5 +1,7 @@
 ﻿import { apiFetch } from './client';
 
+export type PostReactionCount = { emoji: string; count: number };
+
 export type Post = {
   id: string;
   admin_id: string;
@@ -12,6 +14,8 @@ export type Post = {
   comment_count: number;
   created_at: string;
   liked: boolean;
+  my_reaction: string | null;
+  reactions: PostReactionCount[];
 };
 
 export type Paginated<T> = {
@@ -40,4 +44,22 @@ export async function toggleLike(
   token: string
 ): Promise<{ liked: boolean; like_count: number }> {
   return apiFetch(`/posts/${postId}/like`, { method: 'POST', token });
+}
+
+export type PostReactionResult = {
+  reactions: PostReactionCount[];
+  my_reaction: string | null;
+  like_count: number;
+};
+
+export async function reactToPost(
+  postId: string,
+  emoji: string,
+  token: string
+): Promise<PostReactionResult> {
+  return apiFetch<PostReactionResult>(`/posts/${postId}/reaction`, {
+    method: 'POST',
+    token,
+    body: { emoji },
+  });
 }
