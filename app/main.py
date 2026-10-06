@@ -1755,11 +1755,18 @@ def get_admin_me(auth=Depends(require_admin)):
 def get_admin_threads(auth=Depends(require_admin), db: Session = Depends(get_db)):
     # One row per fan who has ever messaged the brand, with a preview of
     # their most recent message, newest conversation first.
+    from sqlalchemy import or_
+
     subquery = (
         db.query(
             Message.user_id,
             func.max(Message.created_at).label("last_at"),
         )
+        .outerjoin(
+            MessageClear,
+            (MessageClear.user_id == Message.user_id) & (MessageClear.viewer == "admin"),
+        )
+        .filter(or_(MessageClear.cleared_at.is_(None), Message.created_at > MessageClear.cleared_at))
         .group_by(Message.user_id)
         .subquery()
     )
