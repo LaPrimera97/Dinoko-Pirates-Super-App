@@ -36,7 +36,8 @@
       "expo-status-bar",
       "expo-secure-store",
       "expo-audio",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-video"
     ],
     "extra": {
       "eas": {

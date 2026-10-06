@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Share,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
@@ -26,14 +27,15 @@ import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
+import PostVideo from '../components/PostVideo';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
-const FILTERS: { label: string; sort: FeedSort }[] = [
-  { label: 'All', sort: 'recent' },
-  { label: 'Recent', sort: 'recent' },
+const FILTERS: { label: string; sort: FeedSort; reelsOnly?: boolean }[] = [
+  { label: 'Feed', sort: 'recent' },
+  { label: 'Reels', sort: 'recent', reelsOnly: true },
   { label: 'Top', sort: 'top' },
 ];
 
@@ -104,7 +106,19 @@ function PostCard({
       {post.caption && (
         <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
       )}
-      {post.media_url && (
+      {post.media_url && post.media_type === 'video' ? (
+        <PostVideo
+          uri={post.media_url}
+          posterUri={post.thumbnail_url}
+          onBeforePlay={() => {
+            if (pickerOpen) {
+              onPickerChange(false);
+              return false;
+            }
+            return true;
+          }}
+        />
+      ) : post.media_url ? (
         <Image
           source={{ uri: post.media_url }}
           style={[styles.cardImage, { aspectRatio }]}
@@ -114,7 +128,7 @@ function PostCard({
             if (width && height) setAspectRatio(width / height);
           }}
         />
-      )}
+      ) : null}
       {(reactions.length > 0 || post.like_count > 0 || post.comment_count > 0) && (
         <View style={styles.statsRow}>
           {reactions.length > 0 ? (
@@ -185,7 +199,7 @@ export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
   const { token, role } = useAuth();
   const insets = useSafeAreaInsets();
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [activeFilter, setActiveFilter] = useState('Feed');
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -202,7 +216,8 @@ export default function HomeScreen() {
     else setIsLoading(true);
     setError(null);
     try {
-      const data = await getPosts(sort, undefined, token);
+      const reelsOnly = FILTERS.find((f) => f.label === activeFilter)?.reelsOnly ?? false;
+      const data = await getPosts(sort, undefined, token, reelsOnly);
       setPosts(data.items);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load posts.');
@@ -210,7 +225,7 @@ export default function HomeScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [token]);
+  }, [token, activeFilter]);
 
   const loadStatuses = useCallback(async () => {
     try {
@@ -250,8 +265,11 @@ export default function HomeScreen() {
             : p
         )
       );
-    } catch {
-      // Silently ignore -- a failed reaction isn't worth interrupting the feed for.
+    } catch (e) {
+      Alert.alert(
+        'Reaction not saved',
+        e instanceof ApiError ? e.message : 'Could not save your reaction. Please try again.'
+      );
     }
   };
 
@@ -303,7 +321,11 @@ export default function HomeScreen() {
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
           }
-          ListEmptyComponent={<Text style={styles.placeholder}>No posts yet.</Text>}
+          ListEmptyComponent={
+            <Text style={styles.placeholder}>
+              {activeFilter === 'Reels' ? 'No reels yet.' : 'No posts yet.'}
+            </Text>
+          }
           renderItem={({ item }) => (
             <PostCard
               post={item}

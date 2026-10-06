@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as VideoThumbnails from 'expo-video-thumbnails';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useAuth } from '../context/AuthContext';
-import { createPost, createStatus } from '../api/admin';
+import { createPost, createStatus, uploadPostThumbnail } from '../api/admin';
 import { colors } from '../theme';
 
 type Target = 'post' | 'status';
@@ -30,11 +32,44 @@ type Picked = {
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
+async function attachThumbnail(token: string, postId: string, videoUri: string) {
+  try {
+    let thumb: VideoThumbnails.VideoThumbnailsResult;
+    try {
+      thumb = await VideoThumbnails.getThumbnailAsync(videoUri, { time: 1000, quality: 0.7 });
+    } catch {
+      thumb = await VideoThumbnails.getThumbnailAsync(videoUri, { time: 0, quality: 0.7 });
+    }
+    const localUri = `${FileSystem.cacheDirectory}thumb-${Date.now()}.jpg`;
+    const blob = await (await fetch(thumb.uri)).blob();
+    const dataUrl: string = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    await FileSystem.writeAsStringAsync(localUri, dataUrl.split(',')[1], {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    await uploadPostThumbnail(token, postId, {
+      uri: localUri,
+      name: `thumb-${Date.now()}.jpg`,
+      mimeType: 'image/jpeg',
+    });
+  } catch (e: any) {
+    Alert.alert(
+      'Preview not saved',
+      `The video was published, but its preview image could not be created or uploaded: ${e?.message ?? 'unknown error'}`
+    );
+  }
+}
+
 export default function AdminCreateScreen() {
   const { token } = useAuth();
   const [target, setTarget] = useState<Target>('post');
   const [caption, setCaption] = useState('');
   const [image, setImage] = useState<Picked | null>(null);
+  const [videoThumb, setVideoThumb] = useState<string | null>(null);
   const [isReel, setIsReel] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +111,12 @@ export default function AdminCreateScreen() {
         isVideo,
         size: asset.fileSize,
       });
+      setVideoThumb(null);
+      if (isVideo) {
+        VideoThumbnails.getThumbnailAsync(asset.uri, { time: 1000, quality: 0.5 })
+          .then((t) => setVideoThumb(t.uri))
+          .catch(() => {});
+      }
     }
   };
 
@@ -91,7 +132,10 @@ export default function AdminCreateScreen() {
       const trimmedCaption = caption.trim() || null;
       const media = { uri: image.uri, name: image.name, mimeType: image.mimeType };
       if (target === 'post') {
-        await createPost(token, trimmedCaption, media, isReel);
+        const created = await createPost(token, trimmedCaption, media, isReel);
+        if (image.isVideo && created?.id) {
+          await attachThumbnail(token, created.id, image.uri);
+        }
       } else {
         await createStatus(token, trimmedCaption, media);
       }
@@ -134,8 +178,18 @@ export default function AdminCreateScreen() {
         <TouchableOpacity style={styles.imagePicker} onPress={pickImage}>
           {image ? (
             image.isVideo ? (
-              <View style={styles.videoPreview}>
-                <Ionicons name="videocam" size={44} color={colors.accent} />
+              <View style={[styles.videoPreview, videoThumb ? styles.videoPreviewThumb : null]}>
+                {videoThumb ? (
+                  <>
+                    <Image source={{ uri: videoThumb }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+                    <View style={styles.thumbShade} />
+                    <View style={styles.thumbPlay}>
+                      <Ionicons name="play" size={30} color="#ffffff" />
+                    </View>
+                  </>
+                ) : (
+                  <Ionicons name="videocam" size={44} color={colors.accent} />
+                )}
                 <Text style={styles.videoName} numberOfLines={1}>
                   {image.name}
                 </Text>
@@ -216,6 +270,9 @@ const styles = StyleSheet.create({
   imagePickerText: { color: colors.textSecondary },
   imagePreview: { width: '100%', height: '100%' },
   videoPreview: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 16 },
+  videoPreviewThumb: { width: '100%', height: '100%', justifyContent: 'flex-end', paddingBottom: 6 },
+  thumbShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 52, backgroundColor: 'rgba(0,0,0,0.55)' },
+  thumbPlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 52, alignItems: 'center', justifyContent: 'center' },
   videoName: { color: colors.textPrimary, fontWeight: '600' },
   videoMeta: { color: colors.textSecondary, fontSize: 13 },
   reelRow: {

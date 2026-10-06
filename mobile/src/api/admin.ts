@@ -34,7 +34,7 @@ type MediaAsset = {
 };
 
 async function uploadMedia(
-  path: '/posts' | '/statuses',
+  path: string,
   token: string,
   caption: string | null,
   media: MediaAsset,
@@ -82,6 +82,10 @@ export async function createPost(
 
 export async function createStatus(token: string, caption: string | null, media: MediaAsset) {
   return uploadMedia('/statuses', token, caption, media);
+}
+
+export async function uploadPostThumbnail(token: string, postId: string, media: MediaAsset) {
+  return uploadMedia(`/posts/${postId}/thumbnail`, token, null, media);
 }
 
 export async function deletePost(token: string, postId: string): Promise<void> {

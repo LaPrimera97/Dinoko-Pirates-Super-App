@@ -1,4 +1,4 @@
-﻿import { apiFetch } from './client';
+import { apiFetch } from './client';
 
 export type PostReactionCount = { emoji: string; count: number };
 
@@ -10,6 +10,9 @@ export type Post = {
   admin_verified: boolean;
   caption: string | null;
   media_url: string | null;
+  media_type: 'image' | 'video';
+  is_reel: boolean;
+  thumbnail_url: string | null;
   like_count: number;
   comment_count: number;
   created_at: string;
@@ -28,10 +31,12 @@ export type FeedSort = 'recent' | 'top';
 export async function getPosts(
   sort: FeedSort = 'recent',
   search?: string,
-  token?: string | null
+  token?: string | null,
+  reelsOnly = false
 ): Promise<Paginated<Post>> {
   const params = new URLSearchParams({ sort });
   if (search) params.set('search', search);
+  if (reelsOnly) params.set('reels_only', 'true');
   return apiFetch<Paginated<Post>>(`/posts?${params.toString()}`, { token });
 }
 

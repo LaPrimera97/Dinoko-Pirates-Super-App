@@ -32,6 +32,7 @@ import { reportPost, reportComment } from '../api/reports';
 import { deletePost } from '../api/admin';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
+import PostVideo from '../components/PostVideo';
 import { colors } from '../theme';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
@@ -349,7 +350,9 @@ export default function PostDetailScreen() {
             {post?.caption && (
               <ExpandableText text={post.caption} numberOfLines={3} style={styles.caption} />
             )}
-            {post?.media_url && (
+            {post?.media_url && post.media_type === 'video' ? (
+              <PostVideo uri={post.media_url} autoPlay style={styles.postImage} />
+            ) : post?.media_url ? (
               <Image
                 source={{ uri: post.media_url }}
                 style={[styles.postImage, { aspectRatio: imageAspectRatio }]}
@@ -359,7 +362,7 @@ export default function PostDetailScreen() {
                   if (width && height) setImageAspectRatio(width / height);
                 }}
               />
-            )}
+            ) : null}
             <View style={styles.postFooter}>
               <TouchableOpacity style={styles.footerItem} onPress={handleLike} onLongPress={() => setPostPickerOpen(true)} delayLongPress={300}>
                 {post?.my_reaction ? (<Text style={{ fontSize: 18 }}>{post.my_reaction}</Text>) : (<Ionicons name="heart-outline" size={18} color={colors.textSecondary} />)}
