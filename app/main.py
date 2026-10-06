@@ -45,6 +45,9 @@ POST_MEDIA_BUCKET = "post-media"
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024  # 8MB
 
+ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime"}
+MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024  # 50MB
+
 # Maps content-type -> our internal media_type label, for message attachments
 MESSAGE_ALLOWED_TYPES = {
     "image/jpeg": "image",
@@ -334,6 +337,8 @@ class PostOut(BaseModel):
     admin_verified: bool = False
     caption: Optional[str]
     media_url: Optional[str]
+    media_type: str = "image"
+    is_reel: bool = False
     like_count: int
     comment_count: int
     created_at: datetime
@@ -357,6 +362,8 @@ def _serialize_post(post: Post, liked_post_ids) -> PostOut:
         admin_verified=admin.is_verified if admin else False,
         caption=post.caption,
         media_url=post.media_url,
+        media_type=post.media_type or "image",
+        is_reel=bool(post.is_reel),
         like_count=post.like_count,
         comment_count=post.comment_count,
         created_at=post.created_at,
@@ -377,6 +384,7 @@ def create_post(
     request: Request,
     caption: Optional[str] = Form(None),
     file: UploadFile = File(...),
+    is_reel: bool = Form(False),
     db: Session = Depends(get_db),
     auth=Depends(require_admin),
 ):
@@ -385,12 +393,22 @@ def create_post(
         if caption and len(caption) > 2000:
             raise HTTPException(status_code=400, detail="Caption exceeds 2000 character limit.")
 
-    media_url, _ = _upload_post_image(file)
+    is_video = file.content_type in ALLOWED_VIDEO_TYPES
+    if is_reel and not is_video:
+        raise HTTPException(status_code=400, detail="A reel must be a video.")
+
+    if is_video:
+        video_types = {t: "video" for t in ALLOWED_VIDEO_TYPES}
+        media_url, _, _ = _upload_media(file, video_types, MAX_VIDEO_SIZE_BYTES)
+    else:
+        media_url, _ = _upload_post_image(file)
 
     post = Post(
         admin_id=auth["admin"].id,
         caption=caption,
         media_url=media_url,
+        media_type="video" if is_video else "image",
+        is_reel=is_reel,
     )
     db.add(post)
     db.commit()
@@ -428,10 +446,14 @@ def list_posts(
     limit: int = Query(20, ge=1, le=100),
     sort: str = Query("recent", pattern="^(recent|top)$"),
     search: Optional[str] = Query(None, max_length=200),
+    reels_only: bool = Query(False),
     db: Session = Depends(get_db),
     auth=Depends(optional_auth),
 ):
     query = db.query(Post)
+
+    if reels_only:
+        query = query.filter(Post.is_reel.is_(True))
 
     if search:
         query = query.filter(Post.caption.ilike(f"%{search.strip()}%"))

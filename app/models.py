@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime, timedelta
 from sqlalchemy import (
     Column, String, Text, DateTime, Integer, ForeignKey,
@@ -35,6 +35,8 @@ class Post(Base):
     admin_id = Column(UUID(as_uuid=True), ForeignKey("admins.id"), nullable=False)
     caption = Column(Text, nullable=True)
     media_url = Column(String, nullable=True)
+    media_type = Column(String, nullable=False, default="image", server_default="image")
+    is_reel = Column(Boolean, nullable=False, default=False)
     like_count = Column(Integer, default=0)
     comment_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
