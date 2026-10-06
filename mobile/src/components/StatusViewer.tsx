@@ -1,8 +1,9 @@
-﻿import { useEffect, useRef, useState } from 'react';
-import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { reactToStatus } from '../api/statuses';
+import { deleteStatus } from '../api/admin';
 import type { Status, StatusReactionCount } from '../api/statuses';
 import { REACTION_EMOJIS } from '../api/comments';
 import { colors } from '../theme';
@@ -18,6 +19,7 @@ export default function StatusViewer({
   canReact,
   showCounts,
   onStatusChange,
+  onStatusDeleted,
 }: {
   statuses: Status[];
   visible: boolean;
@@ -26,6 +28,7 @@ export default function StatusViewer({
   canReact: boolean;
   showCounts: boolean;
   onStatusChange: (statusId: string, reactions: StatusReactionCount[], myReaction: string | null) => void;
+  onStatusDeleted: (statusId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
@@ -121,6 +124,7 @@ export default function StatusViewer({
 
   if (!visible || statuses.length === 0) return null;
   const current = statuses[index];
+  if (!current) return null;
   const reactions = current.reactions ?? [];
   const showFanBar = canReact && !!token;
   const showBar = showFanBar || showCounts;
@@ -133,6 +137,34 @@ export default function StatusViewer({
     } catch {
       // Silently ignore -- a failed reaction isn't worth interrupting the status for.
     }
+  };
+
+  const handleDelete = () => {
+    if (!token) return;
+    pauseForReaction();
+    Alert.alert(
+      'Delete this status?',
+      'The status and its image are removed for good. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: resumeAfterReaction },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteStatus(token, current.id);
+              touchPausedRef.current = false;
+              onStatusDeleted(current.id);
+              onClose();
+            } catch {
+              resumeAfterReaction();
+              Alert.alert('Error', 'Could not delete the status. Please try again.');
+            }
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: resumeAfterReaction }
+    );
   };
 
   return (
@@ -213,7 +245,7 @@ export default function StatusViewer({
             ))}
           </View>
         ) : showCounts ? (
-          <View style={[styles.reactionBar, { bottom: insets.bottom + 12 }]} pointerEvents="none">
+          <View style={[styles.reactionBar, { bottom: insets.bottom + 12 }]}>
             {reactions.length > 0 ? (
               reactions.map((r) => (
                 <Text key={r.emoji} style={styles.countText}>
@@ -223,6 +255,9 @@ export default function StatusViewer({
             ) : (
               <Text style={styles.countText}>No reactions yet</Text>
             )}
+            <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
+              <Ionicons name="trash-outline" size={22} color="#ff6b6b" />
+            </TouchableOpacity>
           </View>
         ) : null}
       </View>
@@ -276,4 +311,5 @@ const styles = StyleSheet.create({
   reactionItemActive: { backgroundColor: 'rgba(255,255,255,0.3)' },
   reactionEmoji: { fontSize: 28 },
   countText: { color: '#fff', fontSize: 16, paddingHorizontal: 8, paddingVertical: 6 },
+  deleteButton: { paddingHorizontal: 10, paddingVertical: 6 },
 });

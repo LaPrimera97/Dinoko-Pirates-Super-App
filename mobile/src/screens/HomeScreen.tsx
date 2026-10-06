@@ -338,6 +338,7 @@ export default function HomeScreen() {
         token={token}
         canReact={role !== 'admin'}
         showCounts={role === 'admin'}
+        onStatusDeleted={(statusId) => setStatuses((prev) => prev.filter((s) => s.id !== statusId))}
         onStatusChange={(statusId, reactions, myReaction) =>
           setStatuses((prev) =>
             prev.map((s) => (s.id === statusId ? { ...s, reactions, my_reaction: myReaction } : s))

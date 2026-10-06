@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
+import { useRoute, RouteProp, useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
 import { getPost, reactToPost, Post } from '../api/posts';
@@ -29,6 +29,7 @@ import {
   ReactionResult,
 } from '../api/comments';
 import { reportPost, reportComment } from '../api/reports';
+import { deletePost } from '../api/admin';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { colors } from '../theme';
@@ -163,6 +164,7 @@ export default function PostDetailScreen() {
   const route = useRoute<PostDetailRouteProp>();
   const { postId } = route.params;
   const { token, role } = useAuth();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
 
   const [post, setPost] = useState<Post | null>(null);
@@ -244,6 +246,29 @@ export default function PostDetailScreen() {
         },
       },
     ]);
+  };
+
+  const handleDeletePost = () => {
+    if (!token || !post) return;
+    Alert.alert(
+      'Delete this post?',
+      'The post, its comments, reactions and image are removed for good. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deletePost(token, post.id);
+              navigation.goBack();
+            } catch (e) {
+              setError(e instanceof ApiError ? e.message : 'Could not delete this post.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleReportPost = () => {
@@ -348,6 +373,12 @@ export default function PostDetailScreen() {
                 <TouchableOpacity style={styles.footerItem} onPress={handleReportPost}>
                   <Ionicons name="flag-outline" size={18} color={colors.textSecondary} />
                   <Text style={styles.footerText}>Report</Text>
+                </TouchableOpacity>
+              )}
+              {role === 'admin' && (
+                <TouchableOpacity style={styles.footerItem} onPress={handleDeletePost}>
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  <Text style={[styles.footerText, { color: colors.danger }]}>Delete</Text>
                 </TouchableOpacity>
               )}
             </View>

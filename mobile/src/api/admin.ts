@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system/legacy';
+﻿import * as FileSystem from 'expo-file-system/legacy';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type AdminMe = {
@@ -76,4 +76,12 @@ export async function createPost(token: string, caption: string | null, media: M
 
 export async function createStatus(token: string, caption: string | null, media: MediaAsset) {
   return uploadMedia('/statuses', token, caption, media);
+}
+
+export async function deletePost(token: string, postId: string): Promise<void> {
+  await apiFetch<void>(`/posts/${postId}`, { method: 'DELETE', token });
+}
+
+export async function deleteStatus(token: string, statusId: string): Promise<void> {
+  await apiFetch<void>(`/statuses/${statusId}`, { method: 'DELETE', token });
 }
