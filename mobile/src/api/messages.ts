@@ -2,7 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { apiFetch, apiFetchForm, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type MessageSender = 'user' | 'admin';
-export type MediaType = 'image' | 'voice' | 'pdf';
+export type MediaType = 'image' | 'voice' | 'pdf' | 'video';
 
 export type Message = {
   id: string;
@@ -12,6 +12,7 @@ export type Message = {
   content: string | null;
   media_url: string | null;
   media_type: MediaType | null;
+  thumbnail_url?: string | null;
   created_at: string;
   read_at: string | null;
 };
@@ -41,6 +42,7 @@ export type Attachment = {
   uri: string;
   name: string;
   mimeType: string;
+  thumbUri?: string | null;
 };
 
 async function sendTextOnly(token: string, content: string, userId?: string): Promise<Message> {
@@ -48,6 +50,39 @@ async function sendTextOnly(token: string, content: string, userId?: string): Pr
   formData.append('content', content);
   if (userId) formData.append('user_id', userId);
   return apiFetchForm<Message>('/messages', { formData, token });
+}
+
+async function uploadVideoThumbnail(token: string, messageId: string, thumbUri: string): Promise<Message> {
+  const blob = await (await fetch(thumbUri)).blob();
+  const dataUrl: string = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  const localUri = `${FileSystem.cacheDirectory}msg-thumb-${Date.now()}.jpg`;
+  await FileSystem.writeAsStringAsync(localUri, dataUrl.split(',')[1], {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  const doUpload = (accessToken: string) =>
+    FileSystem.uploadAsync(`${API_BASE_URL}/messages/${messageId}/thumbnail`, localUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: 'image/jpeg',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  let result = await doUpload(token);
+  if (result.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      result = await doUpload(newToken);
+    }
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw new ApiError('Could not upload preview.', result.status);
+  }
+  return JSON.parse(result.body) as Message;
 }
 
 async function sendWithAttachment(
@@ -86,7 +121,15 @@ async function sendWithAttachment(
         : 'Could not upload attachment.';
     throw new ApiError(message, result.status);
   }
-  return data as Message;
+  const sent = data as Message;
+  if (attachment.thumbUri && sent.media_type === 'video') {
+    try {
+      return await uploadVideoThumbnail(token, sent.id, attachment.thumbUri);
+    } catch {
+      return sent;
+    }
+  }
+  return sent;
 }
 
 // userId is only needed when sending as admin (targets a specific fan's thread).

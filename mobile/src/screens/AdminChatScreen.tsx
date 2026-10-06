@@ -20,10 +20,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute, RouteProp } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES } from '../utils/media';
 import * as FileSystem from 'expo-file-system/legacy';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
 import PdfBubble from '../components/PdfBubble';
+import PostVideo from '../components/PostVideo';
 import {
   useAudioPlayer,
   useAudioPlayerStatus,
@@ -93,6 +95,9 @@ function MessageBubble({ message }: { message: Message }) {
         )}
         {message.media_type === 'pdf' && message.media_url && (
           <PdfBubble url={message.media_url} isMine={isMine} />
+        )}
+        {message.media_type === 'video' && message.media_url && (
+          <PostVideo uri={message.media_url} posterUri={message.thumbnail_url} style={styles.chatVideo} />
         )}
         {message.content && (
           <Text style={isMine ? styles.textMine : styles.textTheirs}>{message.content}</Text>
@@ -168,15 +173,20 @@ export default function AdminChatScreen() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
+      mediaTypes: ['images', 'videos'],
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
       const asset = result.assets[0];
+      if (isVideoAsset(asset) && asset.fileSize && asset.fileSize > MAX_CHAT_VIDEO_BYTES) {
+        setError(`That video is ${(asset.fileSize / 1024 / 1024).toFixed(1)} MB. Chat videos can be up to 25 MB.`);
+        return;
+      }
       setPendingAttachment({
         uri: asset.uri,
-        name: asset.fileName || `photo-${Date.now()}.jpg`,
-        mimeType: asset.mimeType || 'image/jpeg',
+        name: asset.fileName || (isVideoAsset(asset) ? `video-${Date.now()}.mp4` : `photo-${Date.now()}.jpg`),
+        mimeType: asset.mimeType || (isVideoAsset(asset) ? 'video/mp4' : 'image/jpeg'),
+        thumbUri: isVideoAsset(asset) ? await makeVideoThumb(asset.uri) : null,
       });
       setPreviewVisible(true);
     }
@@ -307,7 +317,7 @@ export default function AdminChatScreen() {
       />
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {pendingAttachment && !((isSending || sendAfterRecording) && pendingAttachment.mimeType.startsWith('audio/')) && (
+        {pendingAttachment && !previewVisible && !isSending && !sendAfterCaption && !((isSending || sendAfterRecording) && pendingAttachment.mimeType.startsWith('audio/')) && (
           <View style={styles.attachmentPreview}>
             {pendingAttachment.mimeType.startsWith('image/') ? (
               <Image source={{ uri: pendingAttachment.uri }} style={styles.attachmentThumb} />
@@ -369,7 +379,7 @@ export default function AdminChatScreen() {
         bottomOffset={insets.bottom + 80}
         items={[
           { key: 'pdf', label: 'PDF', icon: 'document-text', color: '#5B5FEF', onPress: pickPdf },
-          { key: 'photo', label: 'Photo', icon: 'image', color: '#C13FB5', onPress: pickImage },
+          { key: 'gallery', label: 'Gallery', icon: 'images', color: '#C13FB5', onPress: pickImage },
           { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
         ]}
       />
@@ -392,6 +402,7 @@ export default function AdminChatScreen() {
 }
 
 const styles = StyleSheet.create({
+  chatVideo: { width: 220, aspectRatio: 1, borderRadius: 12, overflow: 'hidden' },
   pdfBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   pdfLabel: { fontSize: 14, textDecorationLine: 'underline' },
   container: { flex: 1, backgroundColor: colors.chatBackground },

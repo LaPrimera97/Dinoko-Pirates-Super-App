@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 
-export type PreviewMedia = { uri: string; name: string; mimeType: string };
+export type PreviewMedia = { uri: string; name: string; mimeType: string; thumbUri?: string | null };
 
 export default function MediaPreview({
   visible,
@@ -38,6 +38,7 @@ export default function MediaPreview({
 
   if (!media) return null;
   const isImage = media.mimeType.startsWith('image/');
+  const isVideo = media.mimeType.startsWith('video/');
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
@@ -46,12 +47,25 @@ export default function MediaPreview({
           <TouchableOpacity onPress={onCancel} hitSlop={12} disabled={sending}>
             <Ionicons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
-          <Text style={styles.title}>{isImage ? 'Photo' : 'Document'}</Text>
+          <Text style={styles.title}>{isImage ? 'Photo' : isVideo ? 'Video' : 'Document'}</Text>
         </View>
 
         <View style={styles.body}>
           {isImage ? (
             <Image source={{ uri: media.uri }} style={styles.image} resizeMode="contain" />
+          ) : isVideo ? (
+            <View style={styles.videoWrap}>
+              {media.thumbUri ? (
+                <Image source={{ uri: media.thumbUri }} style={styles.image} resizeMode="contain" />
+              ) : (
+                <View style={styles.docIcon}>
+                  <Ionicons name="videocam" size={64} color="#ffffff" />
+                </View>
+              )}
+              <View style={styles.playBadge}>
+                <Ionicons name="play" size={40} color="#ffffff" />
+              </View>
+            </View>
           ) : (
             <View style={styles.doc}>
               <View style={styles.docIcon}>
@@ -100,6 +114,17 @@ const styles = StyleSheet.create({
   title: { color: '#ffffff', fontSize: 18, fontWeight: '600' },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
+  videoWrap: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  playBadge: {
+    position: 'absolute',
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 5,
+  },
   doc: { alignItems: 'center', gap: 14, paddingHorizontal: 32 },
   docIcon: {
     width: 120,

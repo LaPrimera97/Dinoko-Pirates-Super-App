@@ -22,10 +22,10 @@ type Nav = NativeStackNavigationProp<AdminMessagesStackParamList, 'ThreadList'>;
 function ThreadPreview({ thread }: { thread: Thread }) {
   const prefix = thread.last_sender === 'admin' ? 'You: ' : '';
 
-  if (thread.last_media_type === 'image' || thread.last_media_type === 'voice' || thread.last_media_type === 'pdf') {
+  if (thread.last_media_type === 'image' || thread.last_media_type === 'voice' || thread.last_media_type === 'pdf' || thread.last_media_type === 'video') {
     const iconName =
-      thread.last_media_type === 'image' ? 'image' : thread.last_media_type === 'voice' ? 'mic' : 'document-text';
-    const label = thread.last_media_type === 'image' ? 'Photo' : thread.last_media_type === 'voice' ? 'Voice message' : 'PDF';
+      thread.last_media_type === 'image' ? 'image' : thread.last_media_type === 'video' ? 'videocam' : thread.last_media_type === 'voice' ? 'mic' : 'document-text';
+    const label = thread.last_media_type === 'image' ? 'Photo' : thread.last_media_type === 'video' ? 'Video' : thread.last_media_type === 'voice' ? 'Voice message' : 'PDF';
     return (
       <View style={styles.previewRow}>
         {prefix ? <Text style={styles.preview}>{prefix}</Text> : null}
