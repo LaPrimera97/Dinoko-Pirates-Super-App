@@ -23,6 +23,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
+import PdfBubble from '../components/PdfBubble';
 import {
   useAudioPlayer,
   useAudioPlayerStatus,
@@ -91,13 +92,7 @@ function MessageBubble({ message }: { message: Message }) {
           <VoiceBubble uri={message.media_url} isMine={isMine} />
         )}
         {message.media_type === 'pdf' && message.media_url && (
-          <TouchableOpacity
-            style={styles.pdfBubbleInner}
-            onPress={() => Linking.openURL(message.media_url!)}
-          >
-            <Ionicons name="document-text" size={20} color={colors.textPrimary} />
-            <Text style={[styles.pdfLabel, isMine ? styles.textMine : styles.textTheirs]}>Open PDF</Text>
-          </TouchableOpacity>
+          <PdfBubble url={message.media_url} isMine={isMine} />
         )}
         {message.content && (
           <Text style={isMine ? styles.textMine : styles.textTheirs}>{message.content}</Text>
