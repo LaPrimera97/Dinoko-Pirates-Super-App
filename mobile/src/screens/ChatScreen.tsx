@@ -21,6 +21,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import AttachSheet from '../components/AttachSheet';
+import MediaPreview from '../components/MediaPreview';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   useAudioPlayer,
@@ -118,6 +119,7 @@ export default function ChatScreen() {
   const [isSending, setIsSending] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
+  const [previewVisible, setPreviewVisible] = useState(false);
 
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -145,12 +147,13 @@ export default function ChatScreen() {
     }, [load])
   );
 
-  const handleSend = async () => {
+  const handleSend = async (captionOverride?: string) => {
     if (!token || isSending) return;
-    if (!draft.trim() && !pendingAttachment) return;
+    const text = (typeof captionOverride === 'string' ? captionOverride : draft).trim();
+    if (!text && !pendingAttachment) return;
     setIsSending(true);
     try {
-      await sendMessage(token, draft.trim() || null, pendingAttachment ?? undefined);
+      await sendMessage(token, text || null, pendingAttachment ?? undefined);
       setDraft('');
       setPendingAttachment(null);
       await load();
@@ -162,6 +165,7 @@ export default function ChatScreen() {
       );
     } finally {
       setIsSending(false);
+      setPreviewVisible(false);
     }
   };
 
@@ -183,6 +187,7 @@ export default function ChatScreen() {
         name: asset.fileName || `photo-${Date.now()}.jpg`,
         mimeType: asset.mimeType || 'image/jpeg',
       });
+      setPreviewVisible(true);
     }
   };
 
@@ -216,6 +221,7 @@ export default function ChatScreen() {
         name: asset.name || `document-${Date.now()}.pdf`,
         mimeType: 'application/pdf',
       });
+      setPreviewVisible(true);
     } catch (e: any) {
       setError(`Could not attach that PDF: ${e?.message ?? 'unknown error'}`);
     }
@@ -351,7 +357,7 @@ export default function ChatScreen() {
                 styles.sendButton,
                 (isSending || (!draft.trim() && !pendingAttachment)) && styles.sendButtonDisabled,
               ]}
-              onPress={handleSend}
+              onPress={() => handleSend()}
               disabled={isSending || (!draft.trim() && !pendingAttachment)}
             >
               {isSending ? (
@@ -373,6 +379,16 @@ export default function ChatScreen() {
           { key: 'photo', label: 'Photo', icon: 'image', color: '#C13FB5', onPress: pickImage },
           { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
         ]}
+      />
+      <MediaPreview
+        visible={previewVisible}
+        media={pendingAttachment}
+        sending={isSending}
+        onSend={(caption) => handleSend(caption)}
+        onCancel={() => {
+          setPreviewVisible(false);
+          setPendingAttachment(null);
+        }}
       />
     </KeyboardAvoidingView>
   );
