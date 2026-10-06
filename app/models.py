@@ -37,6 +37,7 @@ class Post(Base):
     media_url = Column(String, nullable=True)
     media_type = Column(String, nullable=False, default="image", server_default="image")
     is_reel = Column(Boolean, nullable=False, default=False)
+    thumbnail_url = Column(String, nullable=True)
     like_count = Column(Integer, default=0)
     comment_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)

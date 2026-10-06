@@ -339,6 +339,7 @@ class PostOut(BaseModel):
     media_url: Optional[str]
     media_type: str = "image"
     is_reel: bool = False
+    thumbnail_url: Optional[str] = None
     like_count: int
     comment_count: int
     created_at: datetime
@@ -364,6 +365,7 @@ def _serialize_post(post: Post, liked_post_ids) -> PostOut:
         media_url=post.media_url,
         media_type=post.media_type or "image",
         is_reel=bool(post.is_reel),
+        thumbnail_url=post.thumbnail_url,
         like_count=post.like_count,
         comment_count=post.comment_count,
         created_at=post.created_at,
@@ -491,12 +493,38 @@ def delete_post(
         raise HTTPException(status_code=404, detail="Post not found")
 
     media_url = post.media_url
+    thumbnail_url = post.thumbnail_url
     # Likes and comments on this post are removed automatically via
     # ON DELETE CASCADE (see migration d3f8a1c92b47).
     db.delete(post)
     db.commit()
     _delete_stored_media(media_url)
+    _delete_stored_media(thumbnail_url)
     return
+
+
+@app.post("/posts/{post_id}/thumbnail", response_model=PostOut)
+@limiter.limit("20/hour")
+def set_post_thumbnail(
+    request: Request,
+    post_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if post.media_type != "video":
+        raise HTTPException(status_code=400, detail="Only video posts have a thumbnail.")
+
+    new_url, _ = _upload_post_image(file)
+    old_url = post.thumbnail_url
+    post.thumbnail_url = new_url
+    db.commit()
+    db.refresh(post)
+    _delete_stored_media(old_url)
+    return _serialize_post(post, set())
 
 
 # ---------- Likes ----------
