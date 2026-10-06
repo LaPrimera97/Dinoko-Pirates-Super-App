@@ -1,4 +1,4 @@
-﻿import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system/legacy';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type AdminMe = {
@@ -37,7 +37,8 @@ async function uploadMedia(
   path: '/posts' | '/statuses',
   token: string,
   caption: string | null,
-  media: MediaAsset
+  media: MediaAsset,
+  extra: Record<string, string> = {}
 ) {
   const doUpload = (accessToken: string) =>
     FileSystem.uploadAsync(`${API_BASE_URL}${path}`, media.uri, {
@@ -45,7 +46,7 @@ async function uploadMedia(
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: media.mimeType,
-      parameters: caption ? { caption } : {},
+      parameters: { ...(caption ? { caption } : {}), ...extra },
       headers: { Authorization: `Bearer ${accessToken}` },
     });
 
@@ -70,8 +71,13 @@ async function uploadMedia(
   return data;
 }
 
-export async function createPost(token: string, caption: string | null, media: MediaAsset) {
-  return uploadMedia('/posts', token, caption, media);
+export async function createPost(
+  token: string,
+  caption: string | null,
+  media: MediaAsset,
+  isReel = false
+) {
+  return uploadMedia('/posts', token, caption, media, isReel ? { is_reel: 'true' } : {});
 }
 
 export async function createStatus(token: string, caption: string | null, media: MediaAsset) {
