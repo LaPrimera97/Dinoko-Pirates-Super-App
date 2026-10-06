@@ -127,7 +127,8 @@ class Message(Base):
     sender = Column(String, nullable=False)  # 'user' or 'admin'
     content = Column(Text, nullable=True)
     media_url = Column(String, nullable=True)
-    media_type = Column(String, nullable=True)  # 'image', 'voice', 'pdf'
+    media_type = Column(String, nullable=True)  # 'image', 'voice', 'pdf', 'video'
+    thumbnail_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     read_at = Column(DateTime, nullable=True)
 

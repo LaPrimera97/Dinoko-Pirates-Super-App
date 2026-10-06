@@ -59,8 +59,10 @@ MESSAGE_ALLOWED_TYPES = {
     "audio/ogg": "voice",
     "audio/webm": "voice",
     "application/pdf": "pdf",
+    "video/mp4": "video",
+    "video/quicktime": "video",
 }
-MAX_MESSAGE_MEDIA_SIZE_BYTES = 15 * 1024 * 1024  # 15MB (voice/pdf can run bigger than images)
+MAX_MESSAGE_MEDIA_SIZE_BYTES = 25 * 1024 * 1024  # 25MB (video/voice/pdf can run bigger than images)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -1251,6 +1253,7 @@ class MessageOut(BaseModel):
     content: Optional[str]
     media_url: Optional[str]
     media_type: Optional[str]
+    thumbnail_url: Optional[str] = None
     created_at: datetime
     read_at: Optional[datetime]
 
@@ -1319,6 +1322,36 @@ def send_message(
             preview = preview[:97] + "..."
         _send_push_notification(db, target_user_id, f"New message from {_brand_name(db)}", preview)
 
+    return message
+
+
+@app.post("/messages/{message_id}/thumbnail", response_model=MessageOut)
+@limiter.limit("30/minute")
+def set_message_thumbnail(
+    request: Request,
+    message_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    message = db.query(Message).filter(Message.id == message_id).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if message.media_type != "video":
+        raise HTTPException(status_code=400, detail="Only video messages have a thumbnail.")
+    if actor["kind"] == "user":
+        allowed = message.sender == "user" and str(message.user_id) == str(actor["id"])
+    else:
+        allowed = message.sender == "admin" and str(message.admin_id) == str(actor["id"])
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You can only add a preview to your own message.")
+
+    new_url, _ = _upload_post_image(file)
+    old_url = message.thumbnail_url
+    message.thumbnail_url = new_url
+    db.commit()
+    db.refresh(message)
+    _delete_stored_media(old_url)
     return message
 
 
