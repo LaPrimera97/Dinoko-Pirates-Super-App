@@ -1355,6 +1355,74 @@ def set_message_thumbnail(
     return message
 
 
+from app.models import MessageClear
+
+
+def _viewer_cleared_at(db: Session, user_id, viewer: str):
+    row = (
+        db.query(MessageClear)
+        .filter(MessageClear.user_id == user_id, MessageClear.viewer == viewer)
+        .first()
+    )
+    return row.cleared_at if row else None
+
+
+@app.delete("/messages/{message_id}", status_code=204)
+@limiter.limit("60/minute")
+def delete_message(
+    request: Request,
+    message_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    message = db.query(Message).filter(Message.id == message_id).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if actor["kind"] == "user":
+        if not (message.sender == "user" and str(message.user_id) == str(actor["id"])):
+            raise HTTPException(status_code=403, detail="You can only delete your own messages.")
+    media_url = message.media_url
+    thumbnail_url = message.thumbnail_url
+    db.delete(message)
+    db.commit()
+    _delete_stored_media(media_url)
+    _delete_stored_media(thumbnail_url)
+    return
+
+
+@app.post("/messages/clear")
+@limiter.limit("20/minute")
+def clear_messages(
+    request: Request,
+    user_id: Optional[uuid.UUID] = Form(None),
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    if actor["kind"] == "user":
+        target_id = actor["id"]
+        viewer = "user"
+    else:
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id is required when clearing as admin.")
+        target = db.query(User).filter(User.id == user_id).first()
+        if not target:
+            raise HTTPException(status_code=404, detail="Target user not found.")
+        target_id = user_id
+        viewer = "admin"
+    now = datetime.utcnow()
+    row = (
+        db.query(MessageClear)
+        .filter(MessageClear.user_id == target_id, MessageClear.viewer == viewer)
+        .first()
+    )
+    if row:
+        row.cleared_at = now
+    else:
+        db.add(MessageClear(user_id=target_id, viewer=viewer, cleared_at=now))
+    db.commit()
+    return {"cleared": True}
+
+
 @app.get("/messages", response_model=PaginatedMessages)
 def get_my_thread(
     db: Session = Depends(get_db),
@@ -1363,6 +1431,9 @@ def get_my_thread(
     offset: int = Query(0, ge=0),
 ):
     base_query = db.query(Message).filter(Message.user_id == current_user.id)
+    cleared = _viewer_cleared_at(db, current_user.id, "user")
+    if cleared:
+        base_query = base_query.filter(Message.created_at > cleared)
     total = base_query.count()
     # offset=0 returns the most recent messages; each page is then
     # re-sorted oldest->newest so it reads top-to-bottom naturally.
@@ -1389,6 +1460,9 @@ def get_thread(
         raise HTTPException(status_code=403, detail="Not authorized to view this thread.")
 
     base_query = db.query(Message).filter(Message.user_id == user_id)
+    cleared = _viewer_cleared_at(db, user_id, "user" if actor["kind"] == "user" else "admin")
+    if cleared:
+        base_query = base_query.filter(Message.created_at > cleared)
     total = base_query.count()
     items = (
         base_query

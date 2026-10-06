@@ -137,6 +137,13 @@ class Message(Base):
     )
 
 
+class MessageClear(Base):
+    __tablename__ = "message_clears"
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    viewer = Column(String, primary_key=True)
+    cleared_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class BrandProfile(Base):
     __tablename__ = "brand_profile"
     id = Column(Integer, primary_key=True, default=1)
