@@ -3,6 +3,7 @@ import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
 import { useCallback, useState, useEffect } from 'react';
 import {
+  Linking,
   View,
   Text,
   Image,
@@ -18,6 +19,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRoute, RouteProp } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import AttachSheet from '../components/AttachSheet';
+import MediaPreview from '../components/MediaPreview';
 import {
   useAudioPlayer,
   useAudioPlayerStatus,
@@ -85,6 +90,15 @@ function MessageBubble({ message }: { message: Message }) {
         {message.media_type === 'voice' && message.media_url && (
           <VoiceBubble uri={message.media_url} isMine={isMine} />
         )}
+        {message.media_type === 'pdf' && message.media_url && (
+          <TouchableOpacity
+            style={styles.pdfBubbleInner}
+            onPress={() => Linking.openURL(message.media_url!)}
+          >
+            <Ionicons name="document-text" size={20} color={colors.textPrimary} />
+            <Text style={[styles.pdfLabel, isMine ? styles.textMine : styles.textTheirs]}>Open PDF</Text>
+          </TouchableOpacity>
+        )}
         {message.content && (
           <Text style={isMine ? styles.textMine : styles.textTheirs}>{message.content}</Text>
         )}
@@ -106,6 +120,7 @@ export default function AdminChatScreen() {
   const [isSending, setIsSending] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
+  const [previewVisible, setPreviewVisible] = useState(false);
 
   const { name: brandName } = useBrand();
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
@@ -168,6 +183,52 @@ export default function AdminChatScreen() {
         name: asset.fileName || `photo-${Date.now()}.jpg`,
         mimeType: asset.mimeType || 'image/jpeg',
       });
+      setPreviewVisible(true);
+    }
+  };
+
+  const [sendAfterCaption, setSendAfterCaption] = useState(false);
+
+  useEffect(() => {
+    if (sendAfterCaption) {
+      setSendAfterCaption(false);
+      handleSend();
+    }
+  }, [sendAfterCaption]);
+
+  const pickPdf = async () => {
+    setAttachMenuVisible(false);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      if (asset.size && asset.size > 15 * 1024 * 1024) {
+        setError('That PDF is larger than 15 MB.');
+        return;
+      }
+      const blob = await (await fetch(asset.uri)).blob();
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      const uri = `${FileSystem.cacheDirectory}doc-${Date.now()}.pdf`;
+      await FileSystem.writeAsStringAsync(uri, dataUrl.split(',')[1], {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      setError(null);
+      setPendingAttachment({
+        uri,
+        name: asset.name || `document-${Date.now()}.pdf`,
+        mimeType: 'application/pdf',
+      });
+      setPreviewVisible(true);
+    } catch (e: any) {
+      setError(`Could not attach that PDF: ${e?.message ?? 'unknown error'}`);
     }
   };
 
@@ -307,29 +368,37 @@ export default function AdminChatScreen() {
         )}
       </View>
 
-      {attachMenuVisible && (
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setAttachMenuVisible(false)}
-        >
-          <View style={[styles.attachMenu, { marginBottom: insets.bottom + 80 }]}>
-            <TouchableOpacity style={styles.attachMenuItem} onPress={pickImage}>
-              <Ionicons name="image" size={20} color={colors.textPrimary} />
-              <Text style={styles.attachMenuLabel}>Photo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.attachMenuItem} onPress={startRecording}>
-              <Ionicons name="mic" size={20} color={colors.textPrimary} />
-              <Text style={styles.attachMenuLabel}>Voice note</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      )}
+      <AttachSheet
+        visible={attachMenuVisible}
+        onClose={() => setAttachMenuVisible(false)}
+        bottomOffset={insets.bottom + 80}
+        items={[
+          { key: 'pdf', label: 'PDF', icon: 'document-text', color: '#5B5FEF', onPress: pickPdf },
+          { key: 'photo', label: 'Photo', icon: 'image', color: '#C13FB5', onPress: pickImage },
+          { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
+        ]}
+      />
+      <MediaPreview
+        visible={previewVisible}
+        media={pendingAttachment}
+        sending={isSending}
+        onSend={(caption) => {
+          setDraft(caption);
+          setPreviewVisible(false);
+          setSendAfterCaption(true);
+        }}
+        onCancel={() => {
+          setPreviewVisible(false);
+          setPendingAttachment(null);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  pdfBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  pdfLabel: { fontSize: 14, textDecorationLine: 'underline' },
   container: { flex: 1, backgroundColor: colors.chatBackground },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chatBackground },
   list: { flex: 1, paddingHorizontal: 16, backgroundColor: colors.chatBackground },
