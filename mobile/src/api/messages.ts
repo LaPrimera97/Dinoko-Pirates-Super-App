@@ -144,3 +144,14 @@ export async function sendMessage(
   }
   return sendWithAttachment(token, content, attachment, userId);
 }
+
+export async function deleteMessage(token: string, messageId: string): Promise<void> {
+  await apiFetch<void>(`/messages/${messageId}`, { method: 'DELETE', token });
+}
+
+export async function clearChat(token: string, userId?: string): Promise<void> {
+  const formData = new FormData();
+  formData.append('client', 'app');
+  if (userId) formData.append('user_id', userId);
+  await apiFetchForm<{ cleared: boolean }>('/messages/clear', { formData, token });
+}

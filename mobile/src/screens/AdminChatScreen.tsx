@@ -24,6 +24,9 @@ import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES } from '../utils/med
 import * as FileSystem from 'expo-file-system/legacy';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
+import { deleteMessage, clearChat } from '../api/messages';
+import { useNavigation } from '@react-navigation/native';
+import { Alert } from 'react-native';
 import PdfBubble from '../components/PdfBubble';
 import PostVideo from '../components/PostVideo';
 import {
@@ -82,11 +85,16 @@ function VoiceBubble({ uri, isMine }: { uri: string; isMine: boolean }) {
   );
 }
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ message, onDelete }: { message: Message; onDelete?: (m: Message) => void }) {
   const isMine = message.sender === 'admin';
   return (
     <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
-      <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
+      <TouchableOpacity
+        activeOpacity={1}
+        delayLongPress={350}
+        onLongPress={onDelete ? () => onDelete(message) : undefined}
+        style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}
+      >
         {message.media_type === 'image' && message.media_url && (
           <ChatImage uri={message.media_url} style={styles.imageAttachment} />
         )}
@@ -102,7 +110,12 @@ function MessageBubble({ message }: { message: Message }) {
         {message.content && (
           <Text style={isMine ? styles.textMine : styles.textTheirs}>{message.content}</Text>
         )}
-      </View>
+        {onDelete && message.media_type && message.media_type !== 'voice' && (
+          <TouchableOpacity style={styles.bubbleMenu} onPress={() => onDelete(message)} hitSlop={8}>
+            <Ionicons name="ellipsis-horizontal" size={16} color="#ffffff" />
+          </TouchableOpacity>
+        )}
+      </TouchableOpacity>
     </View>
   );
 }
@@ -148,6 +161,61 @@ export default function AdminChatScreen() {
       load();
     }, [load])
   );
+
+  const navigation = useNavigation();
+
+  const confirmDelete = (message: Message) => {
+    Alert.alert('Delete message?', 'This removes it for everyone in this chat.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (!token) return;
+          try {
+            await deleteMessage(token, message.id);
+            setMessages((prev) => prev.filter((m) => m.id !== message.id));
+          } catch (e: any) {
+            setError(e?.message ?? 'Could not delete that message.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const confirmClear = () => {
+    Alert.alert(
+      'Clear this chat?',
+      'The messages are removed from your view only. The other person keeps their copy.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear chat',
+          style: 'destructive',
+          onPress: async () => {
+            if (!token) return;
+            try {
+              await clearChat(token, userId);
+              setMessages([]);
+              setError(null);
+            } catch (e: any) {
+              setError(e?.message ?? 'Could not clear the chat.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <TouchableOpacity onPress={confirmClear} hitSlop={12} style={{ marginRight: 56 }}>
+          <Ionicons name="trash-outline" size={22} color="#111827" />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, token]);
 
   const handleSend = async () => {
     if (!token || isSending) return;
@@ -313,7 +381,7 @@ export default function AdminChatScreen() {
         keyExtractor={(item) => item.id}
         ListEmptyComponent={<Text style={styles.placeholder}>No messages in this thread yet.</Text>}
         ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
-        renderItem={({ item }) => <MessageBubble message={item} />}
+        renderItem={({ item }) => <MessageBubble message={item} onDelete={confirmDelete} />}
       />
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -402,6 +470,17 @@ export default function AdminChatScreen() {
 }
 
 const styles = StyleSheet.create({
+  bubbleMenu: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   chatVideo: { width: 220, aspectRatio: 1, borderRadius: 12, overflow: 'hidden' },
   pdfBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   pdfLabel: { fontSize: 14, textDecorationLine: 'underline' },
