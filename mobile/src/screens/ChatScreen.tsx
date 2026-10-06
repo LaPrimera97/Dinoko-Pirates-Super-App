@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
+import AttachSheet from '../components/AttachSheet';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   useAudioPlayer,
@@ -154,7 +155,11 @@ export default function ChatScreen() {
       setPendingAttachment(null);
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not send your message.');
+      setError(
+        e instanceof ApiError
+          ? `${e.message} (${e.status})`
+          : `Could not send: ${(e as any)?.message ?? 'unknown error'}`
+      );
     } finally {
       setIsSending(false);
     }
@@ -183,15 +188,36 @@ export default function ChatScreen() {
 
   const pickPdf = async () => {
     setAttachMenuVisible(false);
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/pdf',
-      copyToCacheDirectory: true,
-    });
-    if (!result.canceled && result.assets[0]) {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets[0]) return;
       const asset = result.assets[0];
-      const info = await FileSystem.getInfoAsync(asset.uri);
-      setError(`Debug info: exists=${info.exists} size=${(info as any).size} uri=${asset.uri}`);
-      return;
+      if (asset.size && asset.size > 15 * 1024 * 1024) {
+        setError('That PDF is larger than 15 MB.');
+        return;
+      }
+      const blob = await (await fetch(asset.uri)).blob();
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      const uri = `${FileSystem.cacheDirectory}doc-${Date.now()}.pdf`;
+      await FileSystem.writeAsStringAsync(uri, dataUrl.split(',')[1], {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      setError(null);
+      setPendingAttachment({
+        uri,
+        name: asset.name || `document-${Date.now()}.pdf`,
+        mimeType: 'application/pdf',
+      });
+    } catch (e: any) {
+      setError(`Could not attach that PDF: ${e?.message ?? 'unknown error'}`);
     }
   };
 
@@ -338,28 +364,16 @@ export default function ChatScreen() {
         )}
       </View>
 
-      {attachMenuVisible && (
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setAttachMenuVisible(false)}
-        >
-          <View style={[styles.attachMenu, { marginBottom: insets.bottom + 80 }]}>
-            <TouchableOpacity style={styles.attachMenuItem} onPress={pickImage}>
-              <Ionicons name="image" size={20} color={colors.textPrimary} />
-              <Text style={styles.attachMenuLabel}>Photo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.attachMenuItem} onPress={startRecording}>
-              <Ionicons name="mic" size={20} color={colors.textPrimary} />
-              <Text style={styles.attachMenuLabel}>Voice note</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.attachMenuItem} onPress={pickPdf}>
-              <Ionicons name="document-text" size={20} color={colors.textPrimary} />
-              <Text style={styles.attachMenuLabel}>PDF</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      )}
+      <AttachSheet
+        visible={attachMenuVisible}
+        onClose={() => setAttachMenuVisible(false)}
+        bottomOffset={insets.bottom + 80}
+        items={[
+          { key: 'pdf', label: 'PDF', icon: 'document-text', color: '#5B5FEF', onPress: pickPdf },
+          { key: 'photo', label: 'Photo', icon: 'image', color: '#C13FB5', onPress: pickImage },
+          { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
+        ]}
+      />
     </KeyboardAvoidingView>
   );
 }
