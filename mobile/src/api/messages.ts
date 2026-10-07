@@ -13,6 +13,7 @@ export type Message = {
   media_url: string | null;
   media_type: MediaType | null;
   thumbnail_url?: string | null;
+  media_urls?: string[];
   user_reaction?: string | null;
   admin_reaction?: string | null;
   created_at: string;
@@ -162,4 +163,44 @@ export async function reactToMessage(token: string, messageId: string, emoji: st
   const formData = new FormData();
   formData.append('emoji', emoji);
   return apiFetchForm<Message>(`/messages/${messageId}/reaction`, { formData, token });
+}
+
+
+async function uploadMessageImage(token: string, messageId: string, photo: Attachment): Promise<void> {
+  const doUpload = (accessToken: string) =>
+    FileSystem.uploadAsync(`${API_BASE_URL}/messages/${messageId}/images`, photo.uri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType: photo.mimeType,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  let result = await doUpload(token);
+  if (result.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      result = await doUpload(newToken);
+    }
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw new ApiError('Could not upload photo.', result.status);
+  }
+}
+
+export async function sendMessageWithPhotos(
+  token: string,
+  content: string | null,
+  photos: Attachment[],
+  userId?: string
+): Promise<{ message: Message; total: number; sent: number; failed: number }> {
+  const message = await sendMessage(token, content, photos[0], userId);
+  let failed = 0;
+  for (let i = 1; i < photos.length; i++) {
+    try {
+      await uploadMessageImage(token, message.id, photos[i]);
+    } catch {
+      failed += 1;
+    }
+  }
+  return { message, total: photos.length, sent: photos.length - failed, failed };
 }

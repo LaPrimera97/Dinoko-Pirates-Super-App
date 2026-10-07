@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -35,7 +35,7 @@ function useCoverRatio(uri: string | undefined) {
   return ratio;
 }
 
-function PhotoViewer({
+export function PhotoViewer({
   urls,
   startIndex,
   onClose,

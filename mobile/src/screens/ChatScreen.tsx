@@ -1,6 +1,7 @@
 import BrandName from '../components/BrandName';
 import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
+import ChatPhotoGrid from '../components/ChatPhotoGrid';
 import { useCallback, useState, useEffect } from 'react';
 import {
   View,
@@ -20,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES } from '../utils/media';
+import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES, MAX_CHAT_PHOTOS } from '../utils/media';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
 import MessageActions from '../components/MessageActions';
@@ -41,7 +42,7 @@ import {
   setAudioModeAsync,
 } from 'expo-audio';
 import { useAuth } from '../context/AuthContext';
-import { getMyThread, sendMessage, Message, Attachment } from '../api/messages';
+import { getMyThread, sendMessage, sendMessageWithPhotos, Message, Attachment } from '../api/messages';
 import { ApiError } from '../api/client';
 import { colors } from '../theme';
 
@@ -98,7 +99,10 @@ function MessageBubble({ message, onDelete }: { message: Message; onDelete?: (m:
         onLongPress={onDelete ? () => onDelete(message) : undefined}
         style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}
       >
-        {message.media_type === 'image' && message.media_url && (
+        {message.media_type === 'image' && message.media_urls && message.media_urls.length > 1 && (
+          <ChatPhotoGrid urls={message.media_urls} />
+        )}
+        {message.media_type === 'image' && message.media_url && !(message.media_urls && message.media_urls.length > 1) && (
           <ChatImage uri={message.media_url} style={styles.imageAttachment} />
         )}
         {message.media_type === 'voice' && message.media_url && (
@@ -142,6 +146,20 @@ export default function ChatScreen() {
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
+  const [pendingExtras, setPendingExtras] = useState<Attachment[]>([]);
+
+  const removePhoto = (index: number) => {
+    if (!pendingAttachment) return;
+    const all = [pendingAttachment, ...pendingExtras].filter((_, i) => i !== index);
+    if (all.length === 0) {
+      setPreviewVisible(false);
+      setPendingAttachment(null);
+      setPendingExtras([]);
+      return;
+    }
+    setPendingAttachment(all[0]);
+    setPendingExtras(all.slice(1));
+  };
 
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -246,9 +264,20 @@ export default function ChatScreen() {
     if (!text && !pendingAttachment) return;
     setIsSending(true);
     try {
-      await sendMessage(token, text || null, pendingAttachment ?? undefined);
+      if (pendingAttachment && pendingExtras.length > 0) {
+        const outcome = await sendMessageWithPhotos(token, text || null, [pendingAttachment, ...pendingExtras]);
+        if (outcome.failed > 0) {
+          Alert.alert(
+            'Some photos were not sent',
+            `${outcome.sent} of ${outcome.total} photos were sent. ${outcome.failed} could not be uploaded.`
+          );
+        }
+      } else {
+        await sendMessage(token, text || null, pendingAttachment ?? undefined);
+      }
       setDraft('');
       setPendingAttachment(null);
+      setPendingExtras([]);
       await load();
     } catch (e) {
       setError(
@@ -271,22 +300,35 @@ export default function ChatScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_CHAT_PHOTOS,
       quality: 0.8,
     });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      if (isVideoAsset(asset) && asset.fileSize && asset.fileSize > MAX_CHAT_VIDEO_BYTES) {
-        setError(`That video is ${(asset.fileSize / 1024 / 1024).toFixed(1)} MB. Chat videos can be up to 25 MB.`);
-        return;
-      }
-      setPendingAttachment({
-        uri: asset.uri,
-        name: asset.fileName || (isVideoAsset(asset) ? `video-${Date.now()}.mp4` : `photo-${Date.now()}.jpg`),
-        mimeType: asset.mimeType || (isVideoAsset(asset) ? 'video/mp4' : 'image/jpeg'),
-        thumbUri: isVideoAsset(asset) ? await makeVideoThumb(asset.uri) : null,
-      });
-      setPreviewVisible(true);
+    if (result.canceled || result.assets.length === 0) return;
+    const assets = result.assets;
+    if (assets.length > 1 && assets.some((a) => isVideoAsset(a))) {
+      setError('A video has to be sent on its own. Choose up to 10 photos, or a single video.');
+      return;
     }
+    const firstAsset = assets[0];
+    if (isVideoAsset(firstAsset) && firstAsset.fileSize && firstAsset.fileSize > MAX_CHAT_VIDEO_BYTES) {
+      setError(`That video is ${(firstAsset.fileSize / 1024 / 1024).toFixed(1)} MB. Chat videos can be up to 25 MB.`);
+      return;
+    }
+    const attachments: Attachment[] = [];
+    for (let i = 0; i < assets.length; i++) {
+      const asset = assets[i];
+      const video = isVideoAsset(asset);
+      attachments.push({
+        uri: asset.uri,
+        name: asset.fileName || (video ? `video-${Date.now()}.mp4` : `photo-${Date.now()}-${i}.jpg`),
+        mimeType: asset.mimeType || (video ? 'video/mp4' : 'image/jpeg'),
+        thumbUri: video ? await makeVideoThumb(asset.uri) : null,
+      });
+    }
+    setPendingAttachment(attachments[0]);
+    setPendingExtras(attachments.slice(1));
+    setPreviewVisible(true);
   };
 
   const pickPdf = async () => {
@@ -427,7 +469,12 @@ export default function ChatScreen() {
                 <Text style={styles.attachmentPreviewLabel}>{pendingAttachment.name}</Text>
               </View>
             )}
-            <TouchableOpacity onPress={() => setPendingAttachment(null)}>
+            <TouchableOpacity
+              onPress={() => {
+                setPendingAttachment(null);
+                setPendingExtras([]);
+              }}
+            >
               <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -502,11 +549,14 @@ export default function ChatScreen() {
       <MediaPreview
         visible={previewVisible}
         media={pendingAttachment}
+        photos={pendingAttachment && pendingExtras.length > 0 ? [pendingAttachment, ...pendingExtras] : undefined}
+        onRemovePhoto={removePhoto}
         sending={isSending}
         onSend={(caption) => handleSend(caption)}
         onCancel={() => {
           setPreviewVisible(false);
           setPendingAttachment(null);
+          setPendingExtras([]);
         }}
       />
     </KeyboardAvoidingView>

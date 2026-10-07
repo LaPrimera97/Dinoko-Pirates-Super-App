@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Image,
   KeyboardAvoidingView,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,26 +22,54 @@ export type PreviewMedia = { uri: string; name: string; mimeType: string; thumbU
 export default function MediaPreview({
   visible,
   media,
+  photos,
   sending,
   onSend,
   onCancel,
+  onRemovePhoto,
 }: {
   visible: boolean;
   media: PreviewMedia | null;
+  photos?: PreviewMedia[];
   sending: boolean;
   onSend: (caption: string) => void;
   onCancel: () => void;
+  onRemovePhoto?: (index: number) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [caption, setCaption] = useState('');
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [index, setIndex] = useState(0);
+  const listRef = useRef<FlatList<PreviewMedia>>(null);
 
   useEffect(() => {
-    if (visible) setCaption('');
+    if (visible) {
+      setCaption('');
+      setIndex(0);
+    }
   }, [visible]);
+
+  useEffect(() => {
+    if (photos && index >= photos.length) {
+      const next = Math.max(0, photos.length - 1);
+      setIndex(next);
+      if (photos.length > 1) listRef.current?.scrollToIndex({ index: next, animated: false });
+    }
+  }, [photos?.length]);
 
   if (!media) return null;
   const isImage = media.mimeType.startsWith('image/');
   const isVideo = media.mimeType.startsWith('video/');
+  const multi = !!photos && photos.length > 1 && isImage;
+
+  const title = multi && photos
+    ? `${Math.min(index + 1, photos.length)} / ${photos.length}`
+    : isImage
+    ? 'Photo'
+    : isVideo
+    ? 'Video'
+    : 'Document';
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
@@ -47,11 +78,29 @@ export default function MediaPreview({
           <TouchableOpacity onPress={onCancel} hitSlop={12} disabled={sending}>
             <Ionicons name="close" size={28} color="#ffffff" />
           </TouchableOpacity>
-          <Text style={styles.title}>{isImage ? 'Photo' : isVideo ? 'Video' : 'Document'}</Text>
+          <Text style={styles.title}>{title}</Text>
         </View>
 
-        <View style={styles.body}>
-          {isImage ? (
+        <View style={styles.body} onLayout={(e) => setBodyHeight(e.nativeEvent.layout.height)}>
+          {multi && photos ? (
+            bodyHeight > 0 ? (
+              <FlatList
+                ref={listRef}
+                data={photos}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                keyExtractor={(p, i) => `${i}-${p.uri}`}
+                getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+                onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+                renderItem={({ item }) => (
+                  <View style={{ width, height: bodyHeight }}>
+                    <Image source={{ uri: item.uri }} style={{ width, height: bodyHeight }} resizeMode="contain" />
+                  </View>
+                )}
+              />
+            ) : null
+          ) : isImage ? (
             <Image source={{ uri: media.uri }} style={styles.image} resizeMode="contain" />
           ) : isVideo ? (
             <View style={styles.videoWrap}>
@@ -80,6 +129,39 @@ export default function MediaPreview({
         </View>
 
         <KeyboardAvoidingView behavior="padding">
+          {multi && photos ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.stripWrap}
+              contentContainerStyle={styles.strip}
+              keyboardShouldPersistTaps="handled"
+            >
+              {photos.map((p, i) => (
+                <TouchableOpacity
+                  key={`${i}-${p.uri}`}
+                  style={[styles.stripThumb, i === index && styles.stripThumbActive]}
+                  onPress={() => {
+                    setIndex(i);
+                    listRef.current?.scrollToIndex({ index: i, animated: true });
+                  }}
+                >
+                  <Image source={{ uri: p.uri }} style={styles.stripImage} />
+                  {onRemovePhoto ? (
+                    <TouchableOpacity
+                      style={styles.stripRemove}
+                      onPress={() => onRemovePhoto(i)}
+                      hitSlop={6}
+                      disabled={sending}
+                      accessibilityLabel="Remove photo"
+                    >
+                      <Ionicons name="close" size={12} color="#ffffff" />
+                    </TouchableOpacity>
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : null}
           <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
             <TextInput
               style={styles.input}
@@ -136,6 +218,29 @@ const styles = StyleSheet.create({
   },
   docName: { color: '#ffffff', fontSize: 16, textAlign: 'center' },
   docHint: { color: '#9ca3af', fontSize: 13 },
+  stripWrap: { flexGrow: 0, paddingTop: 8 },
+  strip: { gap: 8, paddingHorizontal: 12 },
+  stripThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  stripThumbActive: { borderColor: colors.accent },
+  stripImage: { width: '100%', height: '100%' },
+  stripRemove: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 10 },
   input: {
     flex: 1,
