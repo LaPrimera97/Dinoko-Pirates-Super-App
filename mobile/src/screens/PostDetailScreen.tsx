@@ -37,6 +37,7 @@ import { CommentRow, removeDeleted, applyReaction } from '../components/Comments
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
 import { formatRelativeTime } from '../utils/time';
+import { buildShareMessage } from '../utils/share';
 import { colors } from '../theme';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
@@ -193,9 +194,7 @@ export default function PostDetailScreen() {
     if (!post) return;
     try {
       await Share.share({
-        message: post.caption
-          ? `${post.caption}\n\n${post.media_url ?? ''}`.trim()
-          : post.media_url ?? `Check out this post from ${brandName}`,
+        message: buildShareMessage(post.id, post.caption, brandName),
       });
     } catch {
       return;

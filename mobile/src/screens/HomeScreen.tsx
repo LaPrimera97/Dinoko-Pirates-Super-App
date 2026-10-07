@@ -35,6 +35,7 @@ import ReelsPager from '../components/ReelsPager';
 import CommentsSheet from '../components/CommentsSheet';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
+import { buildShareMessage } from '../utils/share';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -87,9 +88,7 @@ function PostCard({
   const handleShare = async () => {
     try {
       await Share.share({
-        message: post.caption
-          ? `${post.caption}\n\n${post.media_url ?? ''}`.trim()
-          : post.media_url ?? `Check out this post from ${brandName}`,
+        message: buildShareMessage(post.id, post.caption, brandName),
       });
     } catch {
       // Share sheet dismissed/cancelled -- nothing to do.
