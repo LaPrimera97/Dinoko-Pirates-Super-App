@@ -43,6 +43,19 @@ class Post(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     admin = relationship("Admin")
+    images = relationship(
+        "PostImage",
+        order_by="PostImage.position",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    @property
+    def media_urls(self):
+        if self.media_type != "image" or not self.media_url:
+            return []
+        return [self.media_url] + [img.url for img in self.images]
 
 
 class Like(Base):
@@ -138,6 +151,20 @@ class Message(Base):
         CheckConstraint("sender IN ('user', 'admin')", name="ck_message_sender"),
     )
 
+    images = relationship(
+        "MessageImage",
+        order_by="MessageImage.position",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    @property
+    def media_urls(self):
+        if self.media_type != "image" or not self.media_url:
+            return []
+        return [self.media_url] + [img.url for img in self.images]
+
 
 class MessageClear(Base):
     __tablename__ = "message_clears"
@@ -214,3 +241,21 @@ class StatusReaction(Base):
     __table_args__ = (
         UniqueConstraint("status_id", "user_id", name="uq_status_reaction_user"),
     )
+
+
+class PostImage(Base):
+    __tablename__ = "post_images"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id = Column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True)
+    url = Column(String, nullable=False)
+    position = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class MessageImage(Base):
+    __tablename__ = "message_images"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    message_id = Column(UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"), nullable=False, index=True)
+    url = Column(String, nullable=False)
+    position = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, default=datetime.utcnow)

@@ -18,7 +18,7 @@ import httpx
 
 from app.database import get_db
 from app.share_page import render_share_page
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction, PostReaction, StatusReaction
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -64,6 +64,8 @@ MESSAGE_ALLOWED_TYPES = {
     "video/mp4": "video",
     "video/quicktime": "video",
 }
+MAX_PHOTOS_PER_POST = 10
+MAX_PHOTOS_PER_MESSAGE = 10
 MAX_MESSAGE_MEDIA_SIZE_BYTES = 25 * 1024 * 1024  # 25MB (video/voice/pdf can run bigger than images)
 
 @asynccontextmanager
@@ -344,6 +346,7 @@ class PostOut(BaseModel):
     media_type: str = "image"
     is_reel: bool = False
     thumbnail_url: Optional[str] = None
+    media_urls: List[str] = []
     like_count: int
     comment_count: int
     created_at: datetime
@@ -370,6 +373,7 @@ def _serialize_post(post: Post, liked_post_ids) -> PostOut:
         media_type=post.media_type or "image",
         is_reel=bool(post.is_reel),
         thumbnail_url=post.thumbnail_url,
+        media_urls=post.media_urls,
         like_count=post.like_count,
         comment_count=post.comment_count,
         created_at=post.created_at,
@@ -507,12 +511,15 @@ def delete_post(
 
     media_url = post.media_url
     thumbnail_url = post.thumbnail_url
+    extra_urls = [img.url for img in post.images]
     # Likes and comments on this post are removed automatically via
     # ON DELETE CASCADE (see migration d3f8a1c92b47).
     db.delete(post)
     db.commit()
     _delete_stored_media(media_url)
     _delete_stored_media(thumbnail_url)
+    for extra_url in extra_urls:
+        _delete_stored_media(extra_url)
     return
 
 
@@ -537,6 +544,30 @@ def set_post_thumbnail(
     db.commit()
     db.refresh(post)
     _delete_stored_media(old_url)
+    return _serialize_post(post, set())
+
+
+@app.post("/posts/{post_id}/images", response_model=PostOut)
+@limiter.limit("200/hour")
+def add_post_image(
+    request: Request,
+    post_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if post.media_type != "image" or post.is_reel or not post.media_url:
+        raise HTTPException(status_code=400, detail="Extra photos can only be added to photo posts.")
+    if 1 + len(post.images) >= MAX_PHOTOS_PER_POST:
+        raise HTTPException(status_code=400, detail=f"A post can hold up to {MAX_PHOTOS_PER_POST} photos.")
+
+    new_url, _ = _upload_post_image(file)
+    db.add(PostImage(post_id=post.id, url=new_url, position=len(post.images) + 1))
+    db.commit()
+    db.refresh(post)
     return _serialize_post(post, set())
 
 
@@ -1265,6 +1296,7 @@ class MessageOut(BaseModel):
     media_url: Optional[str]
     media_type: Optional[str]
     thumbnail_url: Optional[str] = None
+    media_urls: List[str] = []
     user_reaction: Optional[str] = None
     admin_reaction: Optional[str] = None
     created_at: datetime
@@ -1423,11 +1455,44 @@ def delete_message(
             raise HTTPException(status_code=403, detail="You can only delete your own messages.")
     media_url = message.media_url
     thumbnail_url = message.thumbnail_url
+    extra_urls = [img.url for img in message.images]
     db.delete(message)
     db.commit()
     _delete_stored_media(media_url)
     _delete_stored_media(thumbnail_url)
+    for extra_url in extra_urls:
+        _delete_stored_media(extra_url)
     return
+
+
+@app.post("/messages/{message_id}/images", response_model=MessageOut)
+@limiter.limit("200/hour")
+def add_message_image(
+    request: Request,
+    message_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    message = db.query(Message).filter(Message.id == message_id).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if actor["kind"] == "user":
+        if not (message.sender == "user" and str(message.user_id) == str(actor["id"])):
+            raise HTTPException(status_code=403, detail="You can only add photos to your own messages.")
+    elif message.sender != "admin":
+        raise HTTPException(status_code=403, detail="Admins can only add photos to admin messages.")
+    if message.media_type != "image" or not message.media_url:
+        raise HTTPException(status_code=400, detail="Photos can only be added to a photo message.")
+    if 1 + len(message.images) >= MAX_PHOTOS_PER_MESSAGE:
+        raise HTTPException(status_code=400, detail=f"A message can hold up to {MAX_PHOTOS_PER_MESSAGE} photos.")
+
+    image_types = {t: "image" for t in ALLOWED_IMAGE_TYPES}
+    url, _, _ = _upload_media(file, image_types, MAX_MESSAGE_MEDIA_SIZE_BYTES)
+    db.add(MessageImage(message_id=message.id, url=url, position=len(message.images) + 1))
+    db.commit()
+    db.refresh(message)
+    return message
 
 
 @app.post("/messages/clear")
