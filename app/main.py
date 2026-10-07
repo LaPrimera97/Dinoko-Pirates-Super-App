@@ -7,6 +7,7 @@ from typing import Optional, List
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -16,6 +17,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.database import get_db
+from app.share_page import render_share_page
 from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction, PostReaction, StatusReaction
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
@@ -482,6 +484,15 @@ def get_post(post_id: uuid.UUID, db: Session = Depends(get_db), auth=Depends(opt
         raise HTTPException(status_code=404, detail="Post not found")
     liked_ids = _liked_post_ids(db, auth, [post.id])
     return _serialize_post(post, liked_ids)
+
+
+@app.get("/p/{post_id}", response_class=HTMLResponse, include_in_schema=False)
+@limiter.limit("60/minute")
+def share_post_page(request: Request, post_id: uuid.UUID, db: Session = Depends(get_db)):
+    post = db.query(Post).filter(Post.id == post_id).first()
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found")
+    return HTMLResponse(render_share_page(post, _serialize_brand(db)))
 
 
 @app.delete("/posts/{post_id}", status_code=204)

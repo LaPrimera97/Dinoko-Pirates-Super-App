@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,13 +31,13 @@ import { reportComment } from '../api/reports';
 import { formatRelativeTime } from '../utils/time';
 import { colors } from '../theme';
 
-function removeDeleted(comments: Comment[]): Comment[] {
+export function removeDeleted(comments: Comment[]): Comment[] {
   return comments
     .filter((c) => !c.is_deleted)
     .map((c) => ({ ...c, replies: removeDeleted(c.replies) }));
 }
 
-function applyReaction(comments: Comment[], id: string, result: ReactionResult): Comment[] {
+export function applyReaction(comments: Comment[], id: string, result: ReactionResult): Comment[] {
   return comments.map((c) =>
     c.id === id
       ? { ...c, reactions: result.reactions, my_reaction: result.my_reaction }
@@ -45,7 +45,7 @@ function applyReaction(comments: Comment[], id: string, result: ReactionResult):
   );
 }
 
-function CommentRow({
+export function CommentRow({
   comment,
   depth,
   expanded,
