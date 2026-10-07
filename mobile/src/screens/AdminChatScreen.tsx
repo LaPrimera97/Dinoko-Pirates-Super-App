@@ -24,7 +24,9 @@ import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES } from '../utils/med
 import * as FileSystem from 'expo-file-system/legacy';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
-import { deleteMessage, clearChat } from '../api/messages';
+import MessageActions from '../components/MessageActions';
+import { REACTION_EMOJIS } from '../api/comments';
+import { deleteMessage, clearChat, reactToMessage } from '../api/messages';
 import { useNavigation } from '@react-navigation/native';
 import { Alert } from 'react-native';
 import PdfBubble from '../components/PdfBubble';
@@ -109,6 +111,13 @@ function MessageBubble({ message, onDelete }: { message: Message; onDelete?: (m:
         )}
         {message.content && (
           <Text style={isMine ? styles.textMine : styles.textTheirs}>{message.content}</Text>
+        )}
+        {(message.user_reaction || message.admin_reaction) && (
+          <View style={styles.reactionPill}>
+            <Text style={styles.reactionPillText}>
+              {[message.user_reaction, message.admin_reaction].filter(Boolean).join(' ')}
+            </Text>
+          </View>
         )}
         {onDelete && message.media_type && message.media_type !== 'voice' && (
           <TouchableOpacity style={styles.bubbleMenu} onPress={() => onDelete(message)} hitSlop={8}>
@@ -216,6 +225,22 @@ export default function AdminChatScreen() {
       ),
     });
   }, [navigation, token]);
+
+  const [actionsFor, setActionsFor] = useState<Message | null>(null);
+
+  const openActions = (message: Message) => setActionsFor(message);
+
+  const handleReaction = async (message: Message, emoji: string) => {
+    setActionsFor(null);
+    if (!token) return;
+    const mine = message.admin_reaction ?? null;
+    try {
+      const updated = await reactToMessage(token, message.id, mine === emoji ? '' : emoji);
+      setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    } catch (e: any) {
+      setError(e?.message ?? 'Could not save your reaction.');
+    }
+  };
 
   const handleSend = async () => {
     if (!token || isSending) return;
@@ -381,7 +406,7 @@ export default function AdminChatScreen() {
         keyExtractor={(item) => item.id}
         ListEmptyComponent={<Text style={styles.placeholder}>No messages in this thread yet.</Text>}
         ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
-        renderItem={({ item }) => <MessageBubble message={item} onDelete={confirmDelete} />}
+        renderItem={({ item }) => <MessageBubble message={item} onDelete={openActions} />}
       />
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -451,6 +476,19 @@ export default function AdminChatScreen() {
           { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
         ]}
       />
+      <MessageActions
+        visible={actionsFor !== null}
+        emojis={REACTION_EMOJIS}
+        current={actionsFor ? actionsFor.admin_reaction ?? null : null}
+        canDelete={true}
+        onReact={(emoji) => actionsFor && handleReaction(actionsFor, emoji)}
+        onDelete={() => {
+          const target = actionsFor;
+          setActionsFor(null);
+          if (target) confirmDelete(target);
+        }}
+        onClose={() => setActionsFor(null)}
+      />
       <MediaPreview
         visible={previewVisible}
         media={pendingAttachment}
@@ -470,6 +508,15 @@ export default function AdminChatScreen() {
 }
 
 const styles = StyleSheet.create({
+  reactionPill: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  reactionPillText: { fontSize: 14 },
   bubbleMenu: {
     position: 'absolute',
     top: 10,

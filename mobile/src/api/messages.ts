@@ -13,6 +13,8 @@ export type Message = {
   media_url: string | null;
   media_type: MediaType | null;
   thumbnail_url?: string | null;
+  user_reaction?: string | null;
+  admin_reaction?: string | null;
   created_at: string;
   read_at: string | null;
 };
@@ -154,4 +156,10 @@ export async function clearChat(token: string, userId?: string): Promise<void> {
   formData.append('client', 'app');
   if (userId) formData.append('user_id', userId);
   await apiFetchForm<{ cleared: boolean }>('/messages/clear', { formData, token });
+}
+
+export async function reactToMessage(token: string, messageId: string, emoji: string): Promise<Message> {
+  const formData = new FormData();
+  formData.append('emoji', emoji);
+  return apiFetchForm<Message>(`/messages/${messageId}/reaction`, { formData, token });
 }
