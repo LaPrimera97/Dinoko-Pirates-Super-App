@@ -1,6 +1,6 @@
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,9 @@ import {
   RefreshControl,
   Share,
   Alert,
+  LayoutAnimation,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
@@ -39,6 +42,12 @@ const FILTERS: { label: string; sort: FeedSort; reelsOnly?: boolean }[] = [
   { label: 'Reels', sort: 'recent', reelsOnly: true },
   { label: 'Top', sort: 'top' },
 ];
+
+const FILTER_ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typeof Ionicons.glyphMap }> = {
+  Feed: { on: 'home', off: 'home-outline' },
+  Reels: { on: 'film', off: 'film-outline' },
+  Top: { on: 'flame', off: 'flame-outline' },
+};
 
 function pluralize(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -104,9 +113,6 @@ function PostCard({
           <Text style={styles.postTime}>{formatRelativeTime(post.created_at)}</Text>
         </View>
       </View>
-      {post.caption && (
-        <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
-      )}
       {post.media_url && post.media_type === 'video' ? (
         <PostVideo
           uri={post.media_url}
@@ -130,30 +136,6 @@ function PostCard({
           }}
         />
       ) : null}
-      {(reactions.length > 0 || post.like_count > 0 || post.comment_count > 0) && (
-        <View style={styles.statsRow}>
-          {reactions.length > 0 ? (
-            <View style={styles.statsLeft}>
-              {reactions.map((r) => (
-                <Text key={r.emoji} style={styles.statsText}>
-                  {r.emoji} {r.count}
-                </Text>
-              ))}
-            </View>
-          ) : post.like_count > 0 ? (
-            <View style={styles.statsLeft}>
-              <Ionicons name="heart" size={14} color={colors.like} />
-              <Text style={styles.statsText}>{pluralize(post.like_count, 'like')}</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-          {post.comment_count > 0 && (
-            <Text style={styles.statsText}>{pluralize(post.comment_count, 'comment')}</Text>
-          )}
-        </View>
-      )}
-      <View style={styles.divider} />
       {pickerOpen && (
         <View style={styles.pickerRow}>
           {REACTION_EMOJIS.map((emoji) => (
@@ -167,31 +149,41 @@ function PostCard({
           ))}
         </View>
       )}
-      <View style={styles.actionBar}>
+      <View style={styles.ixActionBar}>
         <TouchableOpacity
-          style={styles.actionButton}
+          style={styles.ixAction}
           onPress={handleLikePress}
           onLongPress={() => onPickerChange(true)}
           delayLongPress={300}
+          accessibilityLabel="React"
         >
           {post.my_reaction ? (
             <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
           ) : (
-            <Ionicons name="heart-outline" size={20} color={colors.textSecondary} />
+            <Ionicons name="heart-outline" size={26} color={colors.textPrimary} />
           )}
-          <Text style={[styles.actionText, post.my_reaction && styles.actionTextLiked]}>Like</Text>
+          {post.like_count > 0 && <Text style={styles.ixActionCount}>{post.like_count}</Text>}
         </TouchableOpacity>
-        <View style={styles.actionDivider} />
-        <TouchableOpacity style={styles.actionButton} onPress={onPress}>
-          <Ionicons name="chatbubble-outline" size={20} color={colors.textSecondary} />
-          <Text style={styles.actionText}>Comment</Text>
+        <TouchableOpacity
+          style={styles.ixAction}
+          onPress={onPress}
+          accessibilityLabel={pluralize(post.comment_count, 'comment')}
+        >
+          <Ionicons name="chatbubble-outline" size={24} color={colors.textPrimary} />
+          {post.comment_count > 0 && <Text style={styles.ixActionCount}>{post.comment_count}</Text>}
         </TouchableOpacity>
-        <View style={styles.actionDivider} />
-        <TouchableOpacity style={styles.actionButton} onPress={handleShare}>
-          <Ionicons name="arrow-redo-outline" size={20} color={colors.textSecondary} />
-          <Text style={styles.actionText}>Share</Text>
+        <TouchableOpacity style={styles.ixAction} onPress={handleShare} accessibilityLabel="Share">
+          <Ionicons name="paper-plane-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
+      {reactions.length > 0 && (
+        <Text style={styles.ixSummary}>
+          {reactions.map((r) => `${r.emoji} ${r.count}`).join('   ')}
+        </Text>
+      )}
+      {post.caption && (
+        <ExpandableText text={post.caption} numberOfLines={2} style={styles.caption} />
+      )}
     </Pressable>
   );
 }
@@ -209,6 +201,23 @@ export default function HomeScreen() {
   const { brand, refreshBrand } = useBrand();
   const [viewerVisible, setViewerVisible] = useState(false);
   const [pickerPostId, setPickerPostId] = useState<string | null>(null);
+  const [pillExpanded, setPillExpanded] = useState(true);
+  const lastScrollY = useRef(0);
+
+  const handleFeedScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const dy = y - lastScrollY.current;
+    lastScrollY.current = y;
+    if (y <= 40 || dy < -6) {
+      if (!pillExpanded) {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        setPillExpanded(true);
+      }
+    } else if (dy > 6 && pillExpanded) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setPillExpanded(false);
+    }
+  };
 
   const activeSort = FILTERS.find((f) => f.label === activeFilter)?.sort ?? 'recent';
 
@@ -288,23 +297,27 @@ export default function HomeScreen() {
 
 
 
-      <View style={styles.filterRow}>
-        {FILTERS.map((filter) => (
-          <TouchableOpacity
-            key={filter.label}
-            style={[styles.filterPill, activeFilter === filter.label && styles.filterPillActive]}
-            onPress={() => setActiveFilter(filter.label)}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                activeFilter === filter.label && styles.filterTextActive,
-              ]}
+      <View style={styles.ixTabs}>
+        {FILTERS.map((filter) => {
+          const active = activeFilter === filter.label;
+          const icon = FILTER_ICONS[filter.label];
+          return (
+            <TouchableOpacity
+              key={filter.label}
+              style={[styles.ixTab, active && styles.ixTabActive]}
+              onPress={() => setActiveFilter(filter.label)}
+              accessibilityRole="tab"
+              accessibilityLabel={filter.label}
+              accessibilityState={{ selected: active }}
             >
-              {filter.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Ionicons
+                name={icon ? (active ? icon.on : icon.off) : 'ellipse-outline'}
+                size={26}
+                color={active ? colors.textPrimary : colors.textSecondary}
+              />
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {isLoading ? (
@@ -327,6 +340,8 @@ export default function HomeScreen() {
           keyExtractor={(item) => item.id}
           extraData={pickerPostId}
           onScrollBeginDrag={() => setPickerPostId(null)}
+          onScroll={handleFeedScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
@@ -356,12 +371,25 @@ export default function HomeScreen() {
       )}
 
       {role !== 'admin' && (
-        <TouchableOpacity
-          style={[styles.chatPill, { bottom: insets.bottom + 16 }]}
-          onPress={() => navigation.navigate('Chat')}
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.ixPillWrap,
+            pillExpanded && activeFilter !== 'Reels' ? styles.ixPillCenter : styles.ixPillEnd,
+            { bottom: insets.bottom + 16 },
+          ]}
         >
-          <Text style={styles.chatPillText}>What's Happening?</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={pillExpanded && activeFilter !== 'Reels' ? styles.ixPill : styles.ixPillRound}
+            onPress={() => navigation.navigate('Chat')}
+            accessibilityLabel="What's Happening? Open chat"
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={pillExpanded && activeFilter !== 'Reels' ? 20 : 24} color="#ffffff" />
+            {pillExpanded && activeFilter !== 'Reels' ? (
+              <Text style={styles.chatPillText}>What's Happening?</Text>
+            ) : null}
+          </TouchableOpacity>
+        </View>
       )}
 
       <StatusViewer
@@ -383,6 +411,51 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  ixTabs: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  ixTab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  ixTabActive: { borderBottomColor: colors.textPrimary },
+  ixActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ixAction: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ixActionCount: { fontSize: 14, fontWeight: '500', color: colors.textPrimary },
+  ixSummary: { paddingHorizontal: 14, paddingBottom: 4, fontSize: 13, color: colors.textSecondary },
+  ixPillWrap: { position: 'absolute', left: 0, right: 0 },
+  ixPillCenter: { alignItems: 'center' },
+  ixPillEnd: { alignItems: 'flex-end', paddingRight: 16 },
+  ixPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 999,
+    backgroundColor: colors.accent,
+    elevation: 4,
+  },
+  ixPillRound: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    elevation: 4,
+  },
   container: { flex: 1, backgroundColor: colors.surface },
   header: {
     flexDirection: 'row',
