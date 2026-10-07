@@ -28,6 +28,7 @@ import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
 import PostVideo from '../components/PostVideo';
+import ReelsPager from '../components/ReelsPager';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
 
@@ -311,6 +312,15 @@ export default function HomeScreen() {
       ) : error ? (
         <Text style={styles.error}>{error}</Text>
       ) : (
+        activeFilter === 'Reels' && posts.length > 0 ? (
+          <ReelsPager
+            posts={posts}
+            canReact={role !== 'admin'}
+            onReact={handleReact}
+            onOpenPost={(postId) => navigation.navigate('PostDetail', { postId })}
+            bottomPad={insets.bottom + (role !== 'admin' ? 72 : 16)}
+          />
+        ) : (
         <FlatList
           style={styles.feed}
           data={posts}
@@ -342,6 +352,7 @@ export default function HomeScreen() {
             />
           )}
         />
+        )
       )}
 
       {role !== 'admin' && (
