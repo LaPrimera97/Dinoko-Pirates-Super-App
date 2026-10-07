@@ -129,6 +129,8 @@ class Message(Base):
     media_url = Column(String, nullable=True)
     media_type = Column(String, nullable=True)  # 'image', 'voice', 'pdf', 'video'
     thumbnail_url = Column(String, nullable=True)
+    user_reaction = Column(String, nullable=True)
+    admin_reaction = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     read_at = Column(DateTime, nullable=True)
 

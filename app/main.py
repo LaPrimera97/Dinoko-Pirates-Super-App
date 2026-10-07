@@ -1254,6 +1254,8 @@ class MessageOut(BaseModel):
     media_url: Optional[str]
     media_type: Optional[str]
     thumbnail_url: Optional[str] = None
+    user_reaction: Optional[str] = None
+    admin_reaction: Optional[str] = None
     created_at: datetime
     read_at: Optional[datetime]
 
@@ -1365,6 +1367,33 @@ def _viewer_cleared_at(db: Session, user_id, viewer: str):
         .first()
     )
     return row.cleared_at if row else None
+
+
+@app.post("/messages/{message_id}/reaction", response_model=MessageOut)
+@limiter.limit("120/minute")
+def react_to_message(
+    request: Request,
+    message_id: uuid.UUID,
+    emoji: str = Form(""),
+    db: Session = Depends(get_db),
+    actor: dict = Depends(resolve_comment_author),
+):
+    message = db.query(Message).filter(Message.id == message_id).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if actor["kind"] == "user" and str(message.user_id) != str(actor["id"]):
+        raise HTTPException(status_code=403, detail="Not authorized to react in this thread.")
+    emoji = emoji.strip()
+    if len(emoji) > 16:
+        raise HTTPException(status_code=400, detail="Invalid reaction.")
+    value = emoji or None
+    if actor["kind"] == "user":
+        message.user_reaction = value
+    else:
+        message.admin_reaction = value
+    db.commit()
+    db.refresh(message)
+    return message
 
 
 @app.delete("/messages/{message_id}", status_code=204)
