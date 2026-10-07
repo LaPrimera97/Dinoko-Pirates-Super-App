@@ -13,6 +13,7 @@ export type Post = {
   media_type: 'image' | 'video';
   is_reel: boolean;
   thumbnail_url: string | null;
+  media_urls: string[];
   like_count: number;
   comment_count: number;
   created_at: string;

@@ -1,5 +1,6 @@
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
+import PhotoCarousel from '../components/PhotoCarousel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -127,6 +128,8 @@ function PostCard({
             return true;
           }}
         />
+      ) : post.media_urls && post.media_urls.length > 1 ? (
+        <PhotoCarousel urls={post.media_urls} onPressPhoto={() => onPress()} />
       ) : post.media_url ? (
         <Image
           source={{ uri: post.media_url }}

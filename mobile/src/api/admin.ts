@@ -95,3 +95,7 @@ export async function deletePost(token: string, postId: string): Promise<void> {
 export async function deleteStatus(token: string, statusId: string): Promise<void> {
   await apiFetch<void>(`/statuses/${statusId}`, { method: 'DELETE', token });
 }
+
+export async function uploadPostImage(token: string, postId: string, media: MediaAsset) {
+  return uploadMedia(`/posts/${postId}/images`, token, null, media);
+}

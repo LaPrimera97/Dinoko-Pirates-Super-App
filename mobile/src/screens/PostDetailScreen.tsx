@@ -33,6 +33,7 @@ import { deletePost } from '../api/admin';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import PostVideo from '../components/PostVideo';
+import PhotoCarousel from '../components/PhotoCarousel';
 import { CommentRow, removeDeleted, applyReaction } from '../components/CommentsSheet';
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
@@ -278,6 +279,8 @@ export default function PostDetailScreen() {
             )}
             {post?.media_url && post.media_type === 'video' ? (
               <PostVideo uri={post.media_url} posterUri={post.thumbnail_url} autoPlay style={styles.media} />
+            ) : post?.media_urls && post.media_urls.length > 1 ? (
+              <PhotoCarousel urls={post.media_urls} />
             ) : post?.media_url ? (
               <Image
                 source={{ uri: post.media_url }}

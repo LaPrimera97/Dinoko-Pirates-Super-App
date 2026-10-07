@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as VideoThumbnails from 'expo-video-thumbnails';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useAuth } from '../context/AuthContext';
-import { createPost, createStatus, uploadPostThumbnail } from '../api/admin';
+import { createPost, createStatus, uploadPostThumbnail, uploadPostImage } from '../api/admin';
 import { colors } from '../theme';
 
 type Target = 'post' | 'status';
@@ -31,6 +31,7 @@ type Picked = {
 };
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_PHOTOS = 10;
 
 async function attachThumbnail(token: string, postId: string, videoUri: string) {
   try {
@@ -68,87 +69,147 @@ export default function AdminCreateScreen() {
   const { token } = useAuth();
   const [target, setTarget] = useState<Target>('post');
   const [caption, setCaption] = useState('');
-  const [image, setImage] = useState<Picked | null>(null);
+  const [items, setItems] = useState<Picked[]>([]);
   const [videoThumb, setVideoThumb] = useState<string | null>(null);
   const [isReel, setIsReel] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const first = items[0] ?? null;
+  const hasVideo = first?.isVideo ?? false;
+  const photos = hasVideo ? [] : items;
 
   const selectTarget = (next: Target) => {
     setTarget(next);
-    if (next === 'status' && image?.isVideo) {
-      setImage(null);
-      setIsReel(false);
-      setError('Statuses support images only for now. Choose an image.');
+    if (next === 'status') {
+      if (hasVideo) {
+        setItems([]);
+        setVideoThumb(null);
+        setIsReel(false);
+        setError('Statuses support images only for now. Choose an image.');
+      } else if (items.length > 1) {
+        setItems(items.slice(0, 1));
+        setError('A status holds one image, so only the first photo was kept.');
+      }
     }
   };
 
-  const pickImage = async () => {
+  const pickMedia = async (append: boolean) => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       setError('Photo library access is needed to attach media.');
       return;
     }
+    const existing = append && !hasVideo ? items : [];
+    const remaining = target === 'post' ? MAX_PHOTOS - existing.length : 1;
+    if (remaining <= 0) {
+      setError(`A post can hold up to ${MAX_PHOTOS} photos.`);
+      return;
+    }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: target === 'post' ? ['images', 'videos'] : ['images'],
+      allowsMultipleSelection: remaining > 1,
+      selectionLimit: remaining,
       quality: 0.8,
     });
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
+    if (result.canceled || result.assets.length === 0) return;
+
+    const picked: Picked[] = result.assets.map((asset, index) => {
       const isVideo = asset.type === 'video' || (asset.mimeType ?? '').startsWith('video/');
-      if (isVideo && asset.fileSize && asset.fileSize > MAX_VIDEO_BYTES) {
-        setError(
-          `That video is ${(asset.fileSize / 1024 / 1024).toFixed(1)} MB. Videos can be up to 50 MB.`
-        );
-        return;
-      }
-      setError(null);
-      if (!isVideo) setIsReel(false);
-      setImage({
+      return {
         uri: asset.uri,
-        name: asset.fileName || (isVideo ? `video-${Date.now()}.mp4` : `photo-${Date.now()}.jpg`),
+        name:
+          asset.fileName ||
+          (isVideo ? `video-${Date.now()}.mp4` : `photo-${Date.now()}-${index}.jpg`),
         mimeType: asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
         isVideo,
         size: asset.fileSize,
-      });
-      setVideoThumb(null);
-      if (isVideo) {
-        VideoThumbnails.getThumbnailAsync(asset.uri, { time: 1000, quality: 0.5 })
-          .then((t) => setVideoThumb(t.uri))
-          .catch(() => {});
-      }
+      };
+    });
+
+    const anyVideo = picked.some((p) => p.isVideo);
+    if (anyVideo && (picked.length > 1 || existing.length > 0)) {
+      setError('A video has to be posted on its own. Choose up to 10 photos, or a single video.');
+      return;
     }
+    const bigVideo = picked.find((p) => p.isVideo && p.size && p.size > MAX_VIDEO_BYTES);
+    if (bigVideo && bigVideo.size) {
+      setError(`That video is ${(bigVideo.size / 1024 / 1024).toFixed(1)} MB. Videos can be up to 50 MB.`);
+      return;
+    }
+
+    setError(null);
+    setItems([...existing, ...picked].slice(0, MAX_PHOTOS));
+    setVideoThumb(null);
+    if (anyVideo) {
+      VideoThumbnails.getThumbnailAsync(picked[0].uri, { time: 1000, quality: 0.5 })
+        .then((t) => setVideoThumb(t.uri))
+        .catch(() => {});
+    } else {
+      setIsReel(false);
+    }
+  };
+
+  const removeItem = (index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const submit = async () => {
     if (!token) return;
-    if (!image) {
+    if (!first) {
       setError('An image or video is required.');
       return;
     }
     setSubmitting(true);
     setError(null);
+    setProgress(null);
     try {
       const trimmedCaption = caption.trim() || null;
-      const media = { uri: image.uri, name: image.name, mimeType: image.mimeType };
+      const toMedia = (p: Picked) => ({ uri: p.uri, name: p.name, mimeType: p.mimeType });
+      let message: string;
       if (target === 'post') {
-        const created = await createPost(token, trimmedCaption, media, isReel);
-        if (image.isVideo && created?.id) {
-          await attachThumbnail(token, created.id, image.uri);
+        const created = await createPost(token, trimmedCaption, toMedia(first), isReel);
+        const postId: string | undefined = created?.id;
+        if (first.isVideo && postId) {
+          await attachThumbnail(token, postId, first.uri);
         }
+        const extras = first.isVideo ? [] : items.slice(1);
+        let failed = 0;
+        for (let i = 0; i < extras.length; i++) {
+          setProgress(`Uploading photo ${i + 2} of ${items.length}`);
+          try {
+            if (!postId) throw new Error('missing post id');
+            await uploadPostImage(token, postId, toMedia(extras[i]));
+          } catch {
+            failed += 1;
+          }
+        }
+        if (failed > 0) {
+          Alert.alert(
+            'Published with missing photos',
+            `The post is live with ${items.length - failed} of ${items.length} photos. ${failed} could not be uploaded.`
+          );
+        }
+        message = isReel
+          ? 'Reel published.'
+          : items.length > 1
+          ? `Post published with ${items.length - failed} photos.`
+          : 'Post published.';
       } else {
-        await createStatus(token, trimmedCaption, media);
+        await createStatus(token, trimmedCaption, toMedia(first));
+        message = 'Status published.';
       }
-      const message =
-        target === 'status' ? 'Status published.' : isReel ? 'Reel published.' : 'Post published.';
       setCaption('');
-      setImage(null);
+      setItems([]);
+      setVideoThumb(null);
       setIsReel(false);
       Alert.alert('Success', message);
     } catch (e: any) {
       setError(e.message ?? 'Something went wrong.');
     } finally {
       setSubmitting(false);
+      setProgress(null);
     }
   };
 
@@ -175,9 +236,51 @@ export default function AdminCreateScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.imagePicker} onPress={pickImage}>
-          {image ? (
-            image.isVideo ? (
+        {photos.length > 0 ? (
+          <View style={styles.stripWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.strip}
+              keyboardShouldPersistTaps="handled"
+            >
+              {photos.map((p, index) => (
+                <View key={`${p.uri}-${index}`} style={styles.thumbWrap}>
+                  <Image source={{ uri: p.uri }} style={styles.thumb} />
+                  {index === 0 && target === 'post' && photos.length > 1 ? (
+                    <View style={styles.coverBadge}>
+                      <Text style={styles.coverText}>Cover</Text>
+                    </View>
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.thumbRemove}
+                    onPress={() => removeItem(index)}
+                    hitSlop={8}
+                    accessibilityLabel="Remove photo"
+                  >
+                    <Ionicons name="close" size={14} color="#ffffff" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {target === 'post' && photos.length < MAX_PHOTOS ? (
+                <TouchableOpacity
+                  style={styles.addTile}
+                  onPress={() => pickMedia(true)}
+                  accessibilityLabel="Add more photos"
+                >
+                  <Ionicons name="add" size={30} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+            </ScrollView>
+            {target === 'post' ? (
+              <Text style={styles.stripCount}>
+                {photos.length} of {MAX_PHOTOS} photos. The first photo is the cover.
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <TouchableOpacity style={styles.imagePicker} onPress={() => pickMedia(false)}>
+            {first && first.isVideo ? (
               <View style={[styles.videoPreview, videoThumb ? styles.videoPreviewThumb : null]}>
                 {videoThumb ? (
                   <>
@@ -191,23 +294,21 @@ export default function AdminCreateScreen() {
                   <Ionicons name="videocam" size={44} color={colors.accent} />
                 )}
                 <Text style={styles.videoName} numberOfLines={1}>
-                  {image.name}
+                  {first.name}
                 </Text>
-                {image.size ? (
-                  <Text style={styles.videoMeta}>{(image.size / 1024 / 1024).toFixed(1)} MB</Text>
+                {first.size ? (
+                  <Text style={styles.videoMeta}>{(first.size / 1024 / 1024).toFixed(1)} MB</Text>
                 ) : null}
               </View>
             ) : (
-              <Image source={{ uri: image.uri }} style={styles.imagePreview} />
-            )
-          ) : (
-            <Text style={styles.imagePickerText}>
-              {target === 'post' ? 'Tap to choose an image or video' : 'Tap to choose an image'}
-            </Text>
-          )}
-        </TouchableOpacity>
+              <Text style={styles.imagePickerText}>
+                {target === 'post' ? 'Tap to choose photos or a video' : 'Tap to choose an image'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        )}
 
-        {target === 'post' && image?.isVideo ? (
+        {target === 'post' && hasVideo ? (
           <View style={styles.reelRow}>
             <Text style={styles.reelLabel}>Post as a Reel</Text>
             <Switch
@@ -231,7 +332,10 @@ export default function AdminCreateScreen() {
 
         <TouchableOpacity style={styles.submitButton} onPress={submit} disabled={submitting}>
           {submitting ? (
-            <ActivityIndicator color={colors.white} />
+            <View style={styles.submitRow}>
+              <ActivityIndicator color={colors.white} />
+              {progress ? <Text style={styles.submitProgress}>{progress}</Text> : null}
+            </View>
           ) : (
             <Text style={styles.submitText}>{publishLabel}</Text>
           )}
@@ -268,7 +372,42 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   imagePickerText: { color: colors.textSecondary },
-  imagePreview: { width: '100%', height: '100%' },
+  stripWrap: { marginBottom: 16 },
+  strip: { gap: 10, paddingVertical: 4 },
+  thumbWrap: { width: 110, height: 110, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.card },
+  thumb: { width: '100%', height: '100%' },
+  thumbRemove: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverBadge: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+  },
+  coverText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
+  addTile: {
+    width: 110,
+    height: 110,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stripCount: { marginTop: 8, fontSize: 13, color: colors.textSecondary },
   videoPreview: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 16 },
   videoPreviewThumb: { width: '100%', height: '100%', justifyContent: 'flex-end', paddingBottom: 6 },
   thumbShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 52, backgroundColor: 'rgba(0,0,0,0.55)' },
@@ -301,5 +440,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
+  submitRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  submitProgress: { color: colors.white, fontSize: 13 },
   submitText: { color: colors.white, fontWeight: '700', fontSize: 15 },
 });
