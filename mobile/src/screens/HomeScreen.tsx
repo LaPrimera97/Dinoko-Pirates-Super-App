@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
 import PostVideo from '../components/PostVideo';
 import ReelsPager from '../components/ReelsPager';
+import CommentsSheet from '../components/CommentsSheet';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
 
@@ -59,9 +60,11 @@ function PostCard({
   onReact,
   pickerOpen,
   onPickerChange,
+  onComments,
 }: {
   post: Post;
   onPress: () => void;
+  onComments: () => void;
   onReact: (emoji: string) => void;
   pickerOpen: boolean;
   onPickerChange: (open: boolean) => void;
@@ -166,7 +169,7 @@ function PostCard({
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.ixAction}
-          onPress={onPress}
+          onPress={onComments}
           accessibilityLabel={pluralize(post.comment_count, 'comment')}
         >
           <Ionicons name="chatbubble-outline" size={24} color={colors.textPrimary} />
@@ -201,6 +204,7 @@ export default function HomeScreen() {
   const { brand, refreshBrand } = useBrand();
   const [viewerVisible, setViewerVisible] = useState(false);
   const [pickerPostId, setPickerPostId] = useState<string | null>(null);
+  const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
   const [pillExpanded, setPillExpanded] = useState(true);
   const lastScrollY = useRef(0);
 
@@ -330,7 +334,7 @@ export default function HomeScreen() {
             posts={posts}
             canReact={role !== 'admin'}
             onReact={handleReact}
-            onOpenPost={(postId) => navigation.navigate('PostDetail', { postId })}
+            onOpenPost={(postId) => setCommentsPostId(postId)}
             bottomPad={insets.bottom + (role !== 'admin' ? 72 : 16)}
           />
         ) : (
@@ -362,6 +366,7 @@ export default function HomeScreen() {
                 navigation.navigate('PostDetail', { postId: item.id });
               }}
               onReact={(emoji) => handleReact(item.id, emoji)}
+              onComments={() => setCommentsPostId(item.id)}
               pickerOpen={pickerPostId === item.id}
               onPickerChange={(open) => setPickerPostId(open ? item.id : null)}
             />
@@ -391,6 +396,18 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      <CommentsSheet
+        postId={commentsPostId}
+        onClose={() => setCommentsPostId(null)}
+        onCountChange={(postId, delta) =>
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, comment_count: Math.max(0, p.comment_count + delta) } : p
+            )
+          )
+        }
+      />
 
       <StatusViewer
         statuses={statuses}
