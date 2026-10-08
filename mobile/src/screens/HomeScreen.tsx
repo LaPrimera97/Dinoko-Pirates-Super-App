@@ -19,7 +19,7 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, DrawerActions, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useRoute, DrawerActions, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
 import { useAuth } from '../context/AuthContext';
@@ -98,24 +98,7 @@ function PostCard({
 
   return (
     <Pressable style={styles.card} onPress={onPress}>
-      <View style={styles.postHeader}>
-        {post.admin_avatar_url ? (
-          <Image source={{ uri: post.admin_avatar_url }} style={styles.avatar} />
-        ) : (
-          <View style={[styles.avatar, styles.avatarPlaceholder]}>
-            <Ionicons name="person" size={18} color={colors.white} />
-          </View>
-        )}
-        <View>
-          <View style={styles.postAuthorRow}>
-            <Text style={styles.postAuthor}>{post.admin_username ?? <BrandName />}</Text>
-            {post.admin_verified && (
-              <Ionicons name="checkmark-circle" size={14} color={colors.accent} style={styles.verifiedBadge} />
-            )}
-          </View>
-          <Text style={styles.postTime}>{formatRelativeTime(post.created_at)}</Text>
-        </View>
-      </View>
+      <View>
       {post.media_url && post.media_type === 'video' ? (
         <PostVideo
           uri={post.media_url}
@@ -141,6 +124,10 @@ function PostCard({
           }}
         />
       ) : null}
+      <View style={styles.timeBadge} pointerEvents="none">
+        <Text style={styles.timeBadgeText}>{formatRelativeTime(post.created_at)}</Text>
+      </View>
+      </View>
       {pickerOpen && (
         <View style={styles.pickerRow}>
           {REACTION_EMOJIS.map((emoji) => (
@@ -197,7 +184,11 @@ export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
   const { token, role } = useAuth();
   const insets = useSafeAreaInsets();
-  const [activeFilter, setActiveFilter] = useState('Feed');
+  const route = useRoute();
+  const tabFilter = (route.params as { filter?: string } | undefined)?.filter;
+  const tabbed = tabFilter !== undefined;
+  const [localFilter, setLocalFilter] = useState('Feed');
+  const activeFilter = tabFilter ?? localFilter;
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -209,11 +200,13 @@ export default function HomeScreen() {
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
   const [pillExpanded, setPillExpanded] = useState(true);
   const lastScrollY = useRef(0);
+  const pillRound = tabbed || !(pillExpanded && activeFilter !== 'Reels');
 
   const handleFeedScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
+    if (tabbed) return;
     if (y <= 40 || dy < -6) {
       if (!pillExpanded) {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -291,6 +284,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
+      {!tabbed && (
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.dispatch(DrawerActions.openDrawer())}>
           <Ionicons name="menu" size={24} color={colors.textPrimary} />
@@ -298,11 +292,16 @@ export default function HomeScreen() {
         <BrandName style={styles.headerTitle} />
         <View style={{ width: 24 }} />
       </View>
+      )}
 
-      <BrandHeader brand={brand} hasStatus={statuses.length > 0} onPhotoPress={() => setViewerVisible(true)} />
+      {!tabbed && (
+        <BrandHeader brand={brand} hasStatus={statuses.length > 0} onPhotoPress={() => setViewerVisible(true)} />
+      )}
 
 
 
+
+      {!tabbed && (
       <View style={styles.ixTabs}>
         {FILTERS.map((filter) => {
           const active = activeFilter === filter.label;
@@ -311,7 +310,7 @@ export default function HomeScreen() {
             <TouchableOpacity
               key={filter.label}
               style={[styles.ixTab, active && styles.ixTabActive]}
-              onPress={() => setActiveFilter(filter.label)}
+              onPress={() => setLocalFilter(filter.label)}
               accessibilityRole="tab"
               accessibilityLabel={filter.label}
               accessibilityState={{ selected: active }}
@@ -325,6 +324,7 @@ export default function HomeScreen() {
           );
         })}
       </View>
+      )}
 
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} />
@@ -337,7 +337,7 @@ export default function HomeScreen() {
             canReact={role !== 'admin'}
             onReact={handleReact}
             onOpenPost={(postId) => setCommentsPostId(postId)}
-            bottomPad={insets.bottom + (role !== 'admin' ? 72 : 16)}
+            bottomPad={insets.bottom + 16}
           />
         ) : (
         <FlatList
@@ -348,6 +348,7 @@ export default function HomeScreen() {
           onScrollBeginDrag={() => setPickerPostId(null)}
           onScroll={handleFeedScroll}
           scrollEventThrottle={16}
+          ListHeaderComponent={tabbed ? <View style={{ height: insets.top + 4 }} /> : null}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
@@ -377,24 +378,34 @@ export default function HomeScreen() {
         )
       )}
 
-      {role !== 'admin' && (
+      {role !== 'admin' && tabbed && (
+        <View pointerEvents="box-none" style={[styles.topPillWrap, { top: insets.top + 8 }]}>
+          <TouchableOpacity
+            style={styles.topRound}
+            onPress={() => navigation.navigate('Chat')}
+            accessibilityLabel="Open chat"
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={24} color="#ffffff" />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {role !== 'admin' && !tabbed && (
         <View
           pointerEvents="box-none"
           style={[
             styles.ixPillWrap,
-            pillExpanded && activeFilter !== 'Reels' ? styles.ixPillCenter : styles.ixPillEnd,
-            { bottom: insets.bottom + 16 },
+            pillRound ? styles.ixPillEnd : styles.ixPillCenter,
+            { bottom: tabbed ? 16 : insets.bottom + 16 },
           ]}
         >
           <TouchableOpacity
-            style={pillExpanded && activeFilter !== 'Reels' ? styles.ixPill : styles.ixPillRound}
+            style={pillRound ? styles.ixPillRound : styles.ixPill}
             onPress={() => navigation.navigate('Chat')}
-            accessibilityLabel="What's Happening? Open chat"
+            accessibilityLabel="Open chat"
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={pillExpanded && activeFilter !== 'Reels' ? 20 : 24} color="#ffffff" />
-            {pillExpanded && activeFilter !== 'Reels' ? (
-              <Text style={styles.chatPillText}>What's Happening?</Text>
-            ) : null}
+            <Ionicons name="chatbubble-ellipses-outline" size={pillRound ? 24 : 20} color="#ffffff" />
+            {pillRound ? null : <Text style={styles.chatPillText}>What's Happening?</Text>}
           </TouchableOpacity>
         </View>
       )}
@@ -430,6 +441,49 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    backgroundColor: colors.card,
+  },
+  circleItem: { alignItems: 'center', width: 72 },
+  circleRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  circleRingActive: { borderColor: colors.accent },
+  circleImage: { width: 58, height: 58, borderRadius: 29 },
+  circlePlaceholder: { backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  circleEvents: { backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  circleLabel: { fontSize: 12, marginTop: 4, color: colors.textSecondary },
+  topPillWrap: { position: 'absolute', right: 16, alignItems: 'center' },
+  timeBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  timeBadgeText: { color: '#ffffff', fontSize: 12, fontWeight: '600' },
+  topRound: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    elevation: 4,
+  },
   ixTabs: {
     flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,
