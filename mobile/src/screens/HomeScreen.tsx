@@ -378,11 +378,15 @@ export default function HomeScreen() {
         )
       )}
 
-      {role !== 'admin' && tabbed && (
+      {tabbed && (
         <View pointerEvents="box-none" style={[styles.topPillWrap, { top: insets.top + 8 }]}>
           <TouchableOpacity
             style={styles.topRound}
-            onPress={() => navigation.navigate('Chat')}
+            onPress={() =>
+              (navigation as unknown as { navigate: (name: string) => void }).navigate(
+                role === 'admin' ? 'Messages' : 'Chat'
+              )
+            }
             accessibilityLabel="Open chat"
           >
             <Ionicons name="chatbubble-ellipses-outline" size={24} color="#ffffff" />

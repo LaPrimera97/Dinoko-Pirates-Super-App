@@ -250,8 +250,8 @@ export default function AdminChatScreen() {
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <TouchableOpacity onPress={confirmClear} hitSlop={12} style={{ marginRight: 56 }}>
-          <Ionicons name="trash-outline" size={22} color="#111827" />
+        <TouchableOpacity onPress={confirmClear} hitSlop={12} style={{ marginRight: 4 }}>
+          <Ionicons name="trash-outline" size={24} color="#ffffff" />
         </TouchableOpacity>
       ),
     });
