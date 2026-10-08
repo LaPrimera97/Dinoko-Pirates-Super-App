@@ -31,6 +31,7 @@ import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
+import LoadingView from '../components/LoadingView';
 import PostVideo from '../components/PostVideo';
 import ReelsPager from '../components/ReelsPager';
 import CommentsSheet from '../components/CommentsSheet';
@@ -245,10 +246,6 @@ export default function HomeScreen() {
     }
   }, [token]);
 
-  useEffect(() => {
-    loadPosts(activeSort);
-  }, [activeSort, loadPosts]);
-
   useFocusEffect(
     useCallback(() => {
       loadPosts(activeSort);
@@ -326,9 +323,9 @@ export default function HomeScreen() {
       </View>
       )}
 
-      {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} />
-      ) : error ? (
+      {isLoading && posts.length === 0 ? (
+        <LoadingView />
+      ) : error && posts.length === 0 ? (
         <Text style={styles.error}>{error}</Text>
       ) : (
         activeFilter === 'Reels' && posts.length > 0 ? (
@@ -349,7 +346,7 @@ export default function HomeScreen() {
           onScroll={handleFeedScroll}
           scrollEventThrottle={16}
           ListHeaderComponent={tabbed ? <View style={{ height: insets.top + 4 }} /> : null}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
+          contentContainerStyle={{ paddingBottom: tabbed ? 16 : insets.bottom + 100 }}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={() => loadPosts(activeSort, true)} />
           }
@@ -579,7 +576,8 @@ const styles = StyleSheet.create({
   placeholder: { color: colors.placeholder, textAlign: 'center', marginTop: 40 },
   error: { color: colors.danger, textAlign: 'center', marginTop: 40 },
   card: {
-    marginBottom: 8,
+    marginBottom: 16,
+    paddingBottom: 4,
     backgroundColor: colors.card,
     overflow: 'hidden',
   },

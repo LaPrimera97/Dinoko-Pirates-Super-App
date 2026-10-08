@@ -1,3 +1,4 @@
+import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import {
   View,
@@ -74,13 +75,7 @@ export default function AdminMessagesScreen() {
     setRefreshing(false);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  if (loading) return <LoadingView />;
 
   return (
     <FlatList

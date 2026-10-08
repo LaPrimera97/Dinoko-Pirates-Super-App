@@ -1,4 +1,5 @@
-﻿import { useCallback, useState } from 'react';
+import LoadingView from '../components/LoadingView';
+import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -105,7 +106,7 @@ export default function AdminReportsScreen() {
       </View>
 
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} />
+        <LoadingView />
       ) : error ? (
         <Text style={styles.error}>{error}</Text>
       ) : (

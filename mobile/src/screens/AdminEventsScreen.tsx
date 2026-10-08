@@ -1,4 +1,5 @@
-﻿import { useCallback, useState } from 'react';
+import LoadingView from '../components/LoadingView';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -125,13 +126,7 @@ export default function AdminEventsScreen() {
     ]);
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
+  if (isLoading) return <LoadingView />;
 
   if (editing) {
     return (

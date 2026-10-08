@@ -1,3 +1,4 @@
+import LoadingView from '../components/LoadingView';
 import { useBrand } from '../context/BrandContext';
 import RecorderBar from '../components/RecorderBar';
 import ChatImage from '../components/ChatImage';
@@ -446,13 +447,7 @@ export default function AdminChatScreen() {
     setRecordingPaused(false);
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  if (isLoading) return <LoadingView />;
 
   return (
     <KeyboardAvoidingView

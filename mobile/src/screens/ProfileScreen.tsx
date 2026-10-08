@@ -1,4 +1,5 @@
-﻿import { useEffect, useState, useCallback } from 'react';
+import LoadingView from '../components/LoadingView';
+import { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile, UserProfile } from '../api/users';
@@ -36,13 +37,7 @@ export default function ProfileScreen() {
     setRefreshing(false);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  if (loading) return <LoadingView />;
 
   return (
     <ScrollView

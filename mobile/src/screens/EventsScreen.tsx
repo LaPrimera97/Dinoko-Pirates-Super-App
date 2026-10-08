@@ -1,4 +1,5 @@
-﻿import { useCallback, useState } from 'react';
+import LoadingView from '../components/LoadingView';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -46,13 +47,7 @@ export default function EventsScreen() {
     refreshBrand();
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
+  if (isLoading) return <LoadingView />;
 
   const groundName = brand?.ground_name ?? null;
   const groundAddress = brand?.ground_address ?? null;

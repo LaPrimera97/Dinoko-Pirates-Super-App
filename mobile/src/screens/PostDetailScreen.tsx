@@ -1,3 +1,4 @@
+import LoadingView from '../components/LoadingView';
 import { useCallback, useRef, useState } from 'react';
 import {
   View,
@@ -236,9 +237,7 @@ export default function PostDetailScreen() {
     }
   };
 
-  if (isLoading) {
-    return <ActivityIndicator style={{ marginTop: 40 }} />;
-  }
+  if (isLoading) return <LoadingView />;
 
   const reactions = post?.reactions ?? [];
 

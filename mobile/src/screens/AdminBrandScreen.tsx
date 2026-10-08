@@ -1,4 +1,5 @@
-﻿import { useCallback, useRef, useState } from 'react';
+import LoadingView from '../components/LoadingView';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -114,13 +115,7 @@ export default function AdminBrandScreen() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
+  if (isLoading) return <LoadingView />;
 
   const previewUri = newImage?.uri ?? photoUrl;
 

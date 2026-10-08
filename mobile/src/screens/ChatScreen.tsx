@@ -444,7 +444,7 @@ export default function ChatScreen() {
     >
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator />
+          <ActivityIndicator color={colors.accent} />
         </View>
       ) : (
         <FlatList
