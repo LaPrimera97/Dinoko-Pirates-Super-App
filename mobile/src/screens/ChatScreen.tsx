@@ -42,7 +42,8 @@ import {
   setAudioModeAsync,
 } from 'expo-audio';
 import { useAuth } from '../context/AuthContext';
-import { getMyThread, sendMessage, sendMessageWithPhotos, Message, Attachment } from '../api/messages';
+import { getMyThread, sendMessage, sendMessageWithPhotos, sameThread, Message, Attachment } from '../api/messages';
+import { usePolling } from '../utils/usePolling';
 import { ApiError } from '../api/client';
 import { colors } from '../theme';
 
@@ -186,6 +187,18 @@ export default function ChatScreen() {
       load();
     }, [load])
   );
+
+  const refreshQuietly = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await getMyThread(token);
+      setMessages((prev) => (sameThread(prev, data.items) ? prev : data.items));
+    } catch {
+      return;
+    }
+  }, [token]);
+
+  usePolling(refreshQuietly, 4000, !isLoading && !isSending);
 
   const navigation = useNavigation();
 

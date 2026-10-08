@@ -42,7 +42,8 @@ import {
   setAudioModeAsync,
 } from 'expo-audio';
 import { useAuth } from '../context/AuthContext';
-import { getThread, sendMessage, sendMessageWithPhotos, Message, Attachment } from '../api/messages';
+import { getThread, sendMessage, sendMessageWithPhotos, sameThread, Message, Attachment } from '../api/messages';
+import { usePolling } from '../utils/usePolling';
 import type { AdminMessagesStackParamList } from '../navigation/AdminMessagesStack';
 import { colors } from '../theme';
 
@@ -188,6 +189,18 @@ export default function AdminChatScreen() {
       load();
     }, [load])
   );
+
+  const refreshQuietly = useCallback(async () => {
+    if (!token) return;
+    try {
+      const data = await getThread(token, userId);
+      setMessages((prev) => (sameThread(prev, data.items) ? prev : data.items));
+    } catch {
+      return;
+    }
+  }, [token, userId]);
+
+  usePolling(refreshQuietly, 4000, !isLoading && !isSending);
 
   const navigation = useNavigation();
 

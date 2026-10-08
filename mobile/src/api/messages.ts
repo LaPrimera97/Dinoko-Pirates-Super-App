@@ -204,3 +204,23 @@ export async function sendMessageWithPhotos(
   }
   return { message, total: photos.length, sent: photos.length - failed, failed };
 }
+
+
+export function sameThread(a: Message[], b: Message[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.content !== y.content ||
+      x.user_reaction !== y.user_reaction ||
+      x.admin_reaction !== y.admin_reaction ||
+      x.read_at !== y.read_at ||
+      (x.media_urls?.length ?? 0) !== (y.media_urls?.length ?? 0)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
