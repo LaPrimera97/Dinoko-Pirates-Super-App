@@ -34,9 +34,16 @@ def render_share_page(post, brand) -> str:
     media_url = _clean_url(post.media_url)
     thumb_url = _clean_url(getattr(post, "thumbnail_url", None))
     is_video = getattr(post, "media_type", "image") == "video"
+    photo_urls = [u for u in (_clean_url(x) for x in (getattr(post, "media_urls", None) or [])) if u]
+    photo_count = len(photo_urls)
 
     preview_image = (thumb_url or brand_photo) if is_video else (media_url or brand_photo)
-    description = _short(caption, 200) if caption else "New post from " + brand_name
+    if caption:
+        description = _short(caption, 200)
+    elif photo_count > 1:
+        description = "New post from " + brand_name + " (" + str(photo_count) + " photos)"
+    else:
+        description = "New post from " + brand_name
 
     meta = [
         '<meta property="og:type" content="website">',
@@ -58,6 +65,10 @@ def render_share_page(post, brand) -> str:
     if brand_photo:
         header_photo = '<img class="avatar" src="' + _e(brand_photo) + '" alt="">'
 
+    count_html = ""
+    if photo_count > 1:
+        count_html = '<span class="count">' + str(photo_count) + " photos</span>"
+
     media_html = ""
     if media_url and is_video:
         poster = ' poster="' + _e(thumb_url) + '"' if thumb_url else ""
@@ -67,6 +78,11 @@ def render_share_page(post, brand) -> str:
             + ' src="'
             + _e(media_url)
             + '"></video>'
+        )
+    elif photo_count > 1:
+        media_html = "".join(
+            '<img class="media" src="' + _e(u) + '" alt="" loading="' + ("eager" if i == 0 else "lazy") + '">'
+            for i, u in enumerate(photo_urls)
         )
     elif media_url:
         media_html = '<img class="media" src="' + _e(media_url) + '" alt="">'
@@ -87,7 +103,9 @@ def render_share_page(post, brand) -> str:
   .head {{ display: flex; align-items: center; gap: 10px; padding: 12px; }}
   .avatar {{ width: 36px; height: 36px; border-radius: 18px; object-fit: cover; }}
   .name {{ font-size: 15px; font-weight: 600; }}
+  .count {{ margin-left: auto; font-size: 12px; color: #6B7280; }}
   .media {{ display: block; width: 100%; background: #000; }}
+  .media + .media {{ margin-top: 2px; }}
   .caption {{ margin: 0; padding: 12px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }}
   .foot {{ text-align: center; color: #6B7280; font-size: 12px; padding: 14px 0 4px; }}
 </style>
@@ -95,7 +113,7 @@ def render_share_page(post, brand) -> str:
 <body>
 <div class="wrap">
   <div class="card">
-    <div class="head">{header_photo}<span class="name">{_e(brand_name)}</span></div>
+    <div class="head">{header_photo}<span class="name">{_e(brand_name)}</span>{count_html}</div>
     {media_html}
     {caption_html}
   </div>
