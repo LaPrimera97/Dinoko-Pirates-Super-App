@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { showToast } from '../ui/FeedbackProvider';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useRef, useState } from 'react';
@@ -215,7 +216,7 @@ export default function AdminBrandScreen() {
           maxLength={120}
         />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <InlineError message={error} /> : null}
 
         <TouchableOpacity
           style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}

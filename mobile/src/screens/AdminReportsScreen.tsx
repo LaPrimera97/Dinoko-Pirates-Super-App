@@ -1,3 +1,5 @@
+import ErrorState from '../components/ErrorState';
+import { showToast } from '../ui/FeedbackProvider';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
@@ -85,7 +87,7 @@ export default function AdminReportsScreen() {
       await updateReportStatus(reportId, status, token);
       setReports((prev) => prev.filter((r) => r.id !== reportId));
     } catch {
-      setError('Could not update this report. Please try again.');
+      showToast('error', 'Could not update this report. Please try again.');
     }
   };
 
@@ -108,7 +110,7 @@ export default function AdminReportsScreen() {
       {isLoading ? (
         <LoadingView />
       ) : error ? (
-        <Text style={styles.error}>{error}</Text>
+        <ErrorState message={error} onRetry={() => load(activeStatus)} />
       ) : (
         <FlatList
           contentContainerStyle={styles.list}

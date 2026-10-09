@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
@@ -172,7 +173,7 @@ export default function AdminEventsScreen() {
             multiline
           />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <InlineError message={error} /> : null}
 
           <TouchableOpacity
             style={[styles.primaryButton, isSaving && styles.disabled]}
@@ -221,7 +222,7 @@ export default function AdminEventsScreen() {
         <Text style={styles.primaryText}>Add event</Text>
       </TouchableOpacity>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <InlineError message={error} /> : null}
 
       <Text style={styles.sectionTitle}>Upcoming</Text>
       {upcoming.length === 0 ? <Text style={styles.empty}>No upcoming events.</Text> : upcoming.map((event) => renderCard(event, false))}

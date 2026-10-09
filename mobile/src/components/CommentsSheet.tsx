@@ -1,3 +1,4 @@
+import InlineError from './InlineError';
 import { ToastLayer, confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { useEffect, useRef, useState } from 'react';
@@ -292,7 +293,7 @@ export default function CommentsSheet({
         >
           <View style={styles.handle} />
           <Text style={styles.title}>Comments</Text>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <InlineError message={error} style={{ marginHorizontal: 14 }} /> : null}
           {isLoading ? (
             <ActivityIndicator style={{ marginTop: 32 }} />
           ) : (

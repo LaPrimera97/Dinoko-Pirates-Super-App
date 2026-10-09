@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
@@ -345,7 +346,7 @@ export default function PostDetailScreen() {
               </View>
             ) : null}
 
-            {error && <Text style={styles.error}>{error}</Text>}
+            {error && <InlineError message={error} style={{ marginHorizontal: 14 }} />}
             <Text style={styles.commentsHeading}>
               {total === 1 ? '1 comment' : `${total} comments`}
             </Text>

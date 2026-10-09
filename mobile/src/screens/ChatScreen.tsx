@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import BrandName from '../components/BrandName';
@@ -285,11 +286,7 @@ export default function ChatScreen() {
       setPendingExtras([]);
       await load();
     } catch (e) {
-      setError(
-        e instanceof ApiError
-          ? `${e.message} (${e.status})`
-          : `Could not send: ${(e as any)?.message ?? 'unknown error'}`
-      );
+      showToast('error', friendlyError(e, 'Could not send your message.'));
     } finally {
       setIsSending(false);
       setPreviewVisible(false);
@@ -368,7 +365,7 @@ export default function ChatScreen() {
       });
       setPreviewVisible(true);
     } catch (e: any) {
-      setError(`Could not attach that PDF: ${e?.message ?? 'unknown error'}`);
+      showToast('error', 'Could not attach that PDF. Please try a different file.');
     }
   };
 
@@ -446,7 +443,7 @@ export default function ChatScreen() {
           ListEmptyComponent={
             <Text style={styles.placeholder}>Say hello to <BrandName />!</Text>
           }
-          ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
+          ListHeaderComponent={error ? <InlineError message={error} style={{ marginHorizontal: 12 }} /> : null}
           renderItem={({ item }) => (
             <MessageBubble message={item} onDelete={openActions} />
           )}

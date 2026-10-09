@@ -1,3 +1,4 @@
+import ErrorState from '../components/ErrorState';
 import { showToast } from '../ui/FeedbackProvider';
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
@@ -330,7 +331,7 @@ export default function HomeScreen() {
       {isLoading && posts.length === 0 ? (
         <LoadingView />
       ) : error && posts.length === 0 ? (
-        <Text style={styles.error}>{error}</Text>
+        <ErrorState message={error} onRetry={() => loadPosts(activeSort)} />
       ) : (
         activeFilter === 'Reels' && posts.length > 0 ? (
           <ReelsPager

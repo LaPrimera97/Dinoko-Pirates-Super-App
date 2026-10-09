@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
@@ -292,7 +293,7 @@ export default function AdminChatScreen() {
       setPendingExtras([]);
       await load();
     } catch (e: any) {
-      setError(e.message ?? 'Could not send your message.');
+      showToast('error', friendlyError(e, 'Could not send your message.'));
     } finally {
       setIsSending(false);
     }
@@ -379,7 +380,7 @@ export default function AdminChatScreen() {
       });
       setPreviewVisible(true);
     } catch (e: any) {
-      setError(`Could not attach that PDF: ${e?.message ?? 'unknown error'}`);
+      showToast('error', 'Could not attach that PDF. Please try a different file.');
     }
   };
 
@@ -452,7 +453,7 @@ export default function AdminChatScreen() {
         data={messages}
         keyExtractor={(item) => item.id}
         ListEmptyComponent={<Text style={styles.placeholder}>No messages in this thread yet.</Text>}
-        ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
+        ListHeaderComponent={error ? <InlineError message={error} style={{ marginHorizontal: 12 }} /> : null}
         renderItem={({ item }) => <MessageBubble message={item} onDelete={openActions} />}
       />
 

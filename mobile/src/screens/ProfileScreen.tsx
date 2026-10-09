@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import LoadingView from '../components/LoadingView';
 import { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
@@ -50,7 +51,7 @@ export default function ProfileScreen() {
         </Text>
       </View>
       {error ? (
-        <Text style={styles.error}>{error}</Text>
+        <InlineError message={error} style={{ marginHorizontal: 24 }} />
       ) : (
         <>
           <Text style={styles.username}>{profile?.username}</Text>

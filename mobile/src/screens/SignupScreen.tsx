@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import InlineError from '../components/InlineError';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -75,7 +76,7 @@ export default function SignupScreen() {
         onChangeText={setPassword}
       />
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <InlineError message={error} />}
       {successMessage && <Text style={styles.success}>{successMessage}</Text>}
 
       <TouchableOpacity style={styles.button} onPress={handleSignup} disabled={isLoading}>

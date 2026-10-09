@@ -1,3 +1,4 @@
+import InlineError from '../components/InlineError';
 import { showToast } from '../ui/FeedbackProvider';
 import { useState } from 'react';
 import {
@@ -320,7 +321,7 @@ export default function AdminCreateScreen() {
           multiline
         />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <InlineError message={error} /> : null}
 
         <TouchableOpacity style={styles.submitButton} onPress={submit} disabled={submitting}>
           {submitting ? (

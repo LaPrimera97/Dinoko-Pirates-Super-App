@@ -1,3 +1,7 @@
+import { useEffect } from 'react';
+import ErrorState from '../components/ErrorState';
+import { showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import {
@@ -22,12 +26,14 @@ export default function EventsScreen() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<{ message: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
       setEvents(await getEvents());
-    } catch {
-      return;
+      setError(null);
+    } catch (e) {
+      setError({ message: friendlyError(e, "Couldn't load events.") });
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -41,6 +47,10 @@ export default function EventsScreen() {
     }, [load, refreshBrand])
   );
 
+  useEffect(() => {
+    if (error && events.length > 0) showToast('error', error.message);
+  }, [error]);
+
   const onRefresh = () => {
     setIsRefreshing(true);
     load();
@@ -48,6 +58,18 @@ export default function EventsScreen() {
   };
 
   if (isLoading) return <LoadingView />;
+
+  if (error && events.length === 0) {
+    return (
+      <ErrorState
+        message={error.message}
+        onRetry={() => {
+          setIsLoading(true);
+          load();
+        }}
+      />
+    );
+  }
 
   const groundName = brand?.ground_name ?? null;
   const groundAddress = brand?.ground_address ?? null;

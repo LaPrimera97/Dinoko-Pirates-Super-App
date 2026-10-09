@@ -1,5 +1,6 @@
+import InlineError from '../components/InlineError';
 import BrandName from '../components/BrandName';
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -64,7 +65,7 @@ export default function LoginScreen() {
         onChangeText={setPassword}
       />
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {error && <InlineError message={error} />}
 
       <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={isLoading}>
         {isLoading ? (
