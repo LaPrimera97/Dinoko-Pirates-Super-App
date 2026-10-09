@@ -3,6 +3,7 @@ import { showToast } from '../ui/FeedbackProvider';
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
 import PhotoCarousel from '../components/PhotoCarousel';
+import SinglePhoto from '../components/SinglePhoto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -117,15 +118,7 @@ function PostCard({
       ) : post.media_urls && post.media_urls.length > 1 ? (
         <PhotoCarousel urls={post.media_urls} onPressPhoto={() => onPress()} />
       ) : post.media_url ? (
-        <Image
-          source={{ uri: post.media_url }}
-          style={[styles.cardImage, { aspectRatio }]}
-          resizeMode="cover"
-          onLoad={(e) => {
-            const { width, height } = e.nativeEvent.source;
-            if (width && height) setAspectRatio(width / height);
-          }}
-        />
+        <SinglePhoto uri={post.media_url} style={styles.cardImage} />
       ) : null}
       <View style={styles.timeBadge} pointerEvents="none">
         <Text style={styles.timeBadgeText}>{formatRelativeTime(post.created_at)}</Text>

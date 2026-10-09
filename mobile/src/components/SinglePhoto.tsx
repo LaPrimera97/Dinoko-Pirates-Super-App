@@ -1,0 +1,47 @@
+﻿import { useState } from 'react';
+import { Image, ImageStyle, StyleProp, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { getCachedRatio } from '../utils/imageRatio';
+import { PhotoViewer } from './PhotoCarousel';
+
+export default function SinglePhoto({ uri, style }: { uri: string; style?: StyleProp<ImageStyle> }) {
+  const [aspectRatio, setAspectRatio] = useState(() => getCachedRatio(uri) ?? 1);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <View>
+      <Image
+        source={{ uri }}
+        style={[style, { aspectRatio }]}
+        resizeMode="cover"
+        onLoad={(e) => {
+          const { width, height } = e.nativeEvent.source;
+          if (width && height) setAspectRatio(width / height);
+        }}
+      />
+      <TouchableOpacity
+        style={styles.expand}
+        onPress={() => setOpen(true)}
+        hitSlop={10}
+        accessibilityLabel="Expand photo"
+      >
+        <Ionicons name="expand-outline" size={18} color="#ffffff" />
+      </TouchableOpacity>
+      {open && <PhotoViewer urls={[uri]} startIndex={0} onClose={() => setOpen(false)} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  expand: {
+    position: 'absolute',
+    bottom: 8,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

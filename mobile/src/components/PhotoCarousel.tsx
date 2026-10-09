@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,9 +10,12 @@ import {
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCachedRatio, measureRatio } from '../utils/imageRatio';
+import ZoomableImage from './ZoomableImage';
 
 const MIN_RATIO = 0.75;
 const MAX_RATIO = 1.6;
@@ -48,23 +51,23 @@ export function PhotoViewer({
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(startIndex);
+  const [locked, setLocked] = useState(false);
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.viewer}>
+      <GestureHandlerRootView style={styles.viewer}>
         <FlatList
           data={urls}
           horizontal
           pagingEnabled
+          scrollEnabled={!locked}
           showsHorizontalScrollIndicator={false}
           initialScrollIndex={startIndex}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           keyExtractor={(u, i) => `${i}-${u}`}
           onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
           renderItem={({ item }) => (
-            <View style={{ width, height, justifyContent: 'center' }}>
-              <Image source={{ uri: item }} style={{ width, height }} resizeMode="contain" />
-            </View>
+            <ZoomableImage uri={item} width={width} height={height} onZoomChange={setLocked} />
           )}
         />
         <TouchableOpacity
@@ -78,8 +81,36 @@ export function PhotoViewer({
         <Text style={[styles.viewerCount, { top: insets.top + 18 }]}>
           {index + 1} / {urls.length}
         </Text>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
+  );
+}
+
+function PhotoPage({
+  uri,
+  width,
+  height,
+  onTap,
+  onPinch,
+}: {
+  uri: string;
+  width: number;
+  height: number;
+  onTap: () => void;
+  onPinch: () => void;
+}) {
+  const pinch = Gesture.Pinch().onStart(() => {
+    runOnJS(onPinch)();
+  });
+
+  return (
+    <GestureDetector gesture={pinch}>
+      <View style={{ width, height }}>
+        <Pressable style={{ width, height }} onPress={onTap}>
+          <Image source={{ uri }} style={styles.fill} resizeMode="contain" />
+        </Pressable>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -98,7 +129,7 @@ export default function PhotoCarousel({
   const pageHeight = width / ratio;
 
   return (
-    <View style={styles.wrap} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <GestureHandlerRootView style={styles.wrap} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 && (
         <View style={{ width, height: pageHeight }}>
           <FlatList
@@ -111,12 +142,13 @@ export default function PhotoCarousel({
             keyExtractor={(u, i) => `${i}-${u}`}
             onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
             renderItem={({ item, index: i }) => (
-              <Pressable
-                style={{ width, height: pageHeight }}
-                onPress={() => (onPressPhoto ? onPressPhoto(i) : setViewerIndex(i))}
-              >
-                <Image source={{ uri: item }} style={styles.fill} resizeMode="contain" />
-              </Pressable>
+              <PhotoPage
+                uri={item}
+                width={width}
+                height={pageHeight}
+                onTap={() => (onPressPhoto ? onPressPhoto(i) : setViewerIndex(i))}
+                onPinch={() => setViewerIndex(i)}
+              />
             )}
           />
           <View style={styles.badge} pointerEvents="none">
@@ -124,6 +156,14 @@ export default function PhotoCarousel({
               {index + 1}/{urls.length}
             </Text>
           </View>
+          <TouchableOpacity
+            style={styles.expand}
+            onPress={() => setViewerIndex(index)}
+            hitSlop={10}
+            accessibilityLabel="Expand photo"
+          >
+            <Ionicons name="expand-outline" size={18} color="#ffffff" />
+          </TouchableOpacity>
           <View style={styles.dots} pointerEvents="none">
             {urls.map((u, i) => (
               <View key={`${i}-${u}`} style={[styles.dot, i === index && styles.dotActive]} />
@@ -134,7 +174,7 @@ export default function PhotoCarousel({
       {viewerIndex !== null && (
         <PhotoViewer urls={urls} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
       )}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -151,6 +191,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
   badgeText: { color: '#ffffff', fontSize: 12, fontWeight: '600' },
+  expand: {
+    position: 'absolute',
+    bottom: 8,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dots: {
     position: 'absolute',
     bottom: 10,

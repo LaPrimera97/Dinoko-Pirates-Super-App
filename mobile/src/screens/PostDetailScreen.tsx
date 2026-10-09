@@ -37,6 +37,7 @@ import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import PostVideo from '../components/PostVideo';
 import PhotoCarousel from '../components/PhotoCarousel';
+import SinglePhoto from '../components/SinglePhoto';
 import { CommentRow, removeDeleted, applyReaction } from '../components/CommentsSheet';
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
@@ -275,15 +276,7 @@ export default function PostDetailScreen() {
             ) : post?.media_urls && post.media_urls.length > 1 ? (
               <PhotoCarousel urls={post.media_urls} />
             ) : post?.media_url ? (
-              <Image
-                source={{ uri: post.media_url }}
-                style={[styles.media, { aspectRatio: imageAspectRatio }]}
-                resizeMode="cover"
-                onLoad={(e) => {
-                  const { width, height } = e.nativeEvent.source;
-                  if (width && height) setImageAspectRatio(width / height);
-                }}
-              />
+              <SinglePhoto uri={post.media_url} style={styles.media} />
             ) : null}
 
             <View style={styles.actionRow}>
