@@ -12,22 +12,23 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getCachedRatio, measureRatio } from '../utils/imageRatio';
 
 const MIN_RATIO = 0.75;
 const MAX_RATIO = 1.6;
 
+function clampRatio(r: number) {
+  return Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
+}
+
 function useCoverRatio(uri: string | undefined) {
-  const [ratio, setRatio] = useState(1);
+  const [ratio, setRatio] = useState(() => clampRatio(getCachedRatio(uri) ?? 1));
   useEffect(() => {
     if (!uri) return;
     let alive = true;
-    Image.getSize(
-      uri,
-      (w, h) => {
-        if (alive && w && h) setRatio(Math.min(MAX_RATIO, Math.max(MIN_RATIO, w / h)));
-      },
-      () => {}
-    );
+    measureRatio(uri).then((r) => {
+      if (alive && r) setRatio(clampRatio(r));
+    });
     return () => {
       alive = false;
     };
@@ -89,7 +90,8 @@ export default function PhotoCarousel({
   urls: string[];
   onPressPhoto?: (index: number) => void;
 }) {
-  const [width, setWidth] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const [width, setWidth] = useState(windowWidth);
   const [index, setIndex] = useState(0);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const ratio = useCoverRatio(urls[0]);

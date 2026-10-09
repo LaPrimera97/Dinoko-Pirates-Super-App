@@ -32,6 +32,7 @@ import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusViewer from '../components/StatusViewer';
 import LoadingView from '../components/LoadingView';
+import { getCachedRatio, measureRatio } from '../utils/imageRatio';
 import PostVideo from '../components/PostVideo';
 import ReelsPager from '../components/ReelsPager';
 import CommentsSheet from '../components/CommentsSheet';
@@ -72,7 +73,7 @@ function PostCard({
   pickerOpen: boolean;
   onPickerChange: (open: boolean) => void;
 }) {
-  const [aspectRatio, setAspectRatio] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState(getCachedRatio(post.media_url) ?? (1));
   const reactions = post.reactions ?? [];
 
   const handleLikePress = () => {
@@ -169,7 +170,7 @@ function PostCard({
           <Ionicons name="paper-plane-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
-      {reactions.length > 0 && (
+      {reactions.length > 1 && (
         <Text style={styles.ixSummary}>
           {reactions.map((r) => `${r.emoji} ${r.count}`).join('   ')}
         </Text>
@@ -228,6 +229,12 @@ export default function HomeScreen() {
     try {
       const reelsOnly = FILTERS.find((f) => f.label === activeFilter)?.reelsOnly ?? false;
       const data = await getPosts(sort, undefined, token, reelsOnly);
+      const firstUrls = data.items
+        .slice(0, 3)
+        .filter((p) => p.media_type !== 'video')
+        .map((p) => (p.media_urls && p.media_urls.length > 0 ? p.media_urls[0] : p.media_url))
+        .filter((u): u is string => !!u);
+      await Promise.all(firstUrls.map((u) => measureRatio(u)));
       setPosts(data.items);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load posts.');
