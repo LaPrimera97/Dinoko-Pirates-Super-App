@@ -1,3 +1,5 @@
+import { confirmAction, showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
 import { useBrand } from '../context/BrandContext';
 import RecorderBar from '../components/RecorderBar';
@@ -205,47 +207,37 @@ export default function AdminChatScreen() {
 
   const navigation = useNavigation();
 
-  const confirmDelete = (message: Message) => {
-    Alert.alert('Delete message?', 'This removes it for everyone in this chat.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          if (!token) return;
-          try {
-            await deleteMessage(token, message.id);
-            setMessages((prev) => prev.filter((m) => m.id !== message.id));
-          } catch (e: any) {
-            setError(e?.message ?? 'Could not delete that message.');
-          }
-        },
-      },
-    ]);
+  const confirmDelete = async (message: Message) => {
+    const ok = await confirmAction({
+      title: 'Delete message?',
+      message: 'This removes it for everyone in this chat.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok || !token) return;
+    try {
+      await deleteMessage(token, message.id);
+      setMessages((prev) => prev.filter((m) => m.id !== message.id));
+    } catch (e) {
+      showToast('error', friendlyError(e, 'Could not delete that message.'));
+    }
   };
 
-  const confirmClear = () => {
-    Alert.alert(
-      'Clear this chat?',
-      'The messages are removed from your view only. The other person keeps their copy.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear chat',
-          style: 'destructive',
-          onPress: async () => {
-            if (!token) return;
-            try {
-              await clearChat(token, userId);
-              setMessages([]);
-              setError(null);
-            } catch (e: any) {
-              setError(e?.message ?? 'Could not clear the chat.');
-            }
-          },
-        },
-      ]
-    );
+  const confirmClear = async () => {
+    const ok = await confirmAction({
+      title: 'Clear this chat?',
+      message: 'The messages are removed from your view only. The other person keeps their copy.',
+      confirmLabel: 'Clear chat',
+      destructive: true,
+    });
+    if (!ok || !token) return;
+    try {
+      await clearChat(token, userId);
+      setMessages([]);
+      setError(null);
+    } catch (e) {
+      showToast('error', friendlyError(e, 'Could not clear the chat.'));
+    }
   };
 
   useEffect(() => {
@@ -270,7 +262,7 @@ export default function AdminChatScreen() {
       const updated = await reactToMessage(token, message.id, mine === emoji ? '' : emoji);
       setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
     } catch (e: any) {
-      setError(e?.message ?? 'Could not save your reaction.');
+      showToast('error', friendlyError(e, 'Could not save your reaction.'));
     }
   };
 
@@ -287,8 +279,8 @@ export default function AdminChatScreen() {
           userId
         );
         if (outcome.failed > 0) {
-          Alert.alert(
-            'Some photos were not sent',
+          showToast(
+            'error',
             `${outcome.sent} of ${outcome.total} photos were sent. ${outcome.failed} could not be uploaded.`
           );
         }

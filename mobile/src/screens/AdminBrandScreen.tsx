@@ -1,8 +1,8 @@
+import { showToast } from '../ui/FeedbackProvider';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -107,7 +107,7 @@ export default function AdminBrandScreen() {
       setPhotoUrl(brand.photo_url);
       setNewImage(null);
       setBrand(brand);
-      Alert.alert('Saved', 'Your brand profile has been updated.');
+      showToast('success', 'Brand profile saved.');
     } catch (e: any) {
       setError(e.message ?? 'Could not save the brand profile.');
     } finally {

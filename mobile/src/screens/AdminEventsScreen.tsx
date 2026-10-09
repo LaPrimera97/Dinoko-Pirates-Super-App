@@ -1,8 +1,9 @@
+import { confirmAction, showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -105,25 +106,24 @@ export default function AdminEventsScreen() {
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!token || !editing || editing === 'new') return;
     const target = editing;
-    Alert.alert('Delete this event?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteEvent(token, target.id);
-            setEditing(null);
-            await load();
-          } catch (e: any) {
-            setError(e.message ?? 'Could not delete the event.');
-          }
-        },
-      },
-    ]);
+    const ok = await confirmAction({
+      title: 'Delete this event?',
+      message: 'This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteEvent(token, target.id);
+      setEditing(null);
+      await load();
+      showToast('success', 'Event deleted.');
+    } catch (e) {
+      showToast('error', friendlyError(e, 'Could not delete the event.'));
+    }
   };
 
   if (isLoading) return <LoadingView />;

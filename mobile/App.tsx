@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
 import { BrandProvider } from './src/context/BrandContext';
 import RootNavigator from './src/navigation/RootNavigator';
+import { FeedbackProvider } from './src/ui/FeedbackProvider';
 import { colors } from './src/theme';
 
 const navTheme = {
@@ -25,9 +26,11 @@ export default function App() {
       <SafeAreaProvider>
         <BrandProvider>
           <AuthProvider>
-            <NavigationContainer theme={navTheme}>
-              <RootNavigator />
-            </NavigationContainer>
+            <FeedbackProvider>
+              <NavigationContainer theme={navTheme}>
+                <RootNavigator />
+              </NavigationContainer>
+            </FeedbackProvider>
           </AuthProvider>
         </BrandProvider>
       </SafeAreaProvider>

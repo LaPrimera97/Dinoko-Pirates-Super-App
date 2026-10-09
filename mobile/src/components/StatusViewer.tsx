@@ -1,3 +1,5 @@
+import { ToastLayer, confirmAction, showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -134,37 +136,33 @@ export default function StatusViewer({
     try {
       const result = await reactToStatus(current.id, emoji, token);
       onStatusChange(current.id, result.reactions, result.my_reaction);
-    } catch {
-      // Silently ignore -- a failed reaction isn't worth interrupting the status for.
+    } catch (e) {
+      showToast('error', friendlyError(e, "Couldn't save your reaction."));
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!token) return;
     pauseForReaction();
-    Alert.alert(
-      'Delete this status?',
-      'The status and its image are removed for good. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: resumeAfterReaction },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteStatus(token, current.id);
-              touchPausedRef.current = false;
-              onStatusDeleted(current.id);
-              onClose();
-            } catch {
-              resumeAfterReaction();
-              Alert.alert('Error', 'Could not delete the status. Please try again.');
-            }
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: resumeAfterReaction }
-    );
+    const ok = await confirmAction({
+      title: 'Delete this status?',
+      message: 'The status and its image are removed for good. This cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) {
+      resumeAfterReaction();
+      return;
+    }
+    try {
+      await deleteStatus(token, current.id);
+      touchPausedRef.current = false;
+      onStatusDeleted(current.id);
+      onClose();
+    } catch (e) {
+      resumeAfterReaction();
+      showToast('error', friendlyError(e, 'Could not delete the status. Please try again.'));
+    }
   };
 
   return (
@@ -261,6 +259,7 @@ export default function StatusViewer({
           </View>
         ) : null}
       </View>
+      <ToastLayer />
     </Modal>
   );
 }

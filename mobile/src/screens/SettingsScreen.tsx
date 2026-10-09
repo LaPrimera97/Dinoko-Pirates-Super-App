@@ -1,7 +1,9 @@
 ﻿import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { getMyProfile, deleteMyAccount } from '../api/users';
+import { confirmAction, showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
 import { colors } from '../theme';
 
 export default function SettingsScreen() {
@@ -21,30 +23,24 @@ export default function SettingsScreen() {
     })();
   }, [token]);
 
-  const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete your account?',
-      'This permanently removes your login and personal info. Your comments and messages stay visible to others but will show as "deleted_user". This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Account',
-          style: 'destructive',
-          onPress: async () => {
-            if (!token) return;
-            setIsDeleting(true);
-            try {
-              await deleteMyAccount(token);
-              await signOut();
-            } catch {
-              Alert.alert('Error', 'Could not delete your account. Please try again.');
-            } finally {
-              setIsDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+  const handleDeleteAccount = async () => {
+    const ok = await confirmAction({
+      title: 'Delete your account?',
+      message:
+        'This permanently removes your login and personal info. Your comments and messages stay visible to others but will show as "deleted_user". This cannot be undone.',
+      confirmLabel: 'Delete account',
+      destructive: true,
+    });
+    if (!ok || !token) return;
+    setIsDeleting(true);
+    try {
+      await deleteMyAccount(token);
+      await signOut();
+    } catch (e) {
+      showToast('error', friendlyError(e, 'Could not delete your account. Please try again.'));
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (

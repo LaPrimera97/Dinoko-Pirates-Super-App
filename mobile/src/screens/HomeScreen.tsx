@@ -1,3 +1,4 @@
+import { showToast } from '../ui/FeedbackProvider';
 import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
 import PhotoCarousel from '../components/PhotoCarousel';
@@ -13,7 +14,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   Share,
-  Alert,
   LayoutAnimation,
   NativeSyntheticEvent,
   NativeScrollEvent,
@@ -279,10 +279,7 @@ export default function HomeScreen() {
         )
       );
     } catch (e) {
-      Alert.alert(
-        'Reaction not saved',
-        e instanceof ApiError ? e.message : 'Could not save your reaction. Please try again.'
-      );
+      showToast('error', e instanceof ApiError ? e.message : 'Could not save your reaction. Please try again.');
     }
   };
 

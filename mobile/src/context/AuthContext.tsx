@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+﻿import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { apiFetch, registerAuthHandlers, setRefreshToken } from '../api/client';
+import { ApiError, apiFetch, registerAuthHandlers, setRefreshToken } from '../api/client';
 import { getAdminMe } from '../api/admin';
 import { registerPushToken } from '../api/users';
 import { registerForPushNotificationsAsync } from '../utils/notifications';
+import { friendlyError } from '../utils/friendlyError';
 
 const TOKEN_KEY = 'dinoko_access_token';
 const REFRESH_TOKEN_KEY = 'dinoko_refresh_token';
@@ -14,6 +15,8 @@ type AuthContextType = {
   token: string | null;
   role: Role;
   isLoading: boolean;
+  startupError: string | null;
+  retryStartup: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, username: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -25,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [role, setRole] = useState<Role>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [startupError, setStartupError] = useState<string | null>(null);
 
   const resolveRole = async (accessToken: string) => {
     const admin = await getAdminMe(accessToken);
@@ -32,11 +36,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(resolvedRole);
 
     if (resolvedRole === 'user') {
-      const pushToken = await registerForPushNotificationsAsync();
-      if (pushToken) {
-        registerPushToken(pushToken, accessToken).catch(() => {
-          // Non-critical -- the app still works without push notifications.
-        });
+      try {
+        const pushToken = await registerForPushNotificationsAsync();
+        if (pushToken) {
+          registerPushToken(pushToken, accessToken).catch(() => {
+            // Non-critical -- the app still works without push notifications.
+          });
+        }
+      } catch {
+        return;
       }
     }
   };
@@ -46,7 +54,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
     setRefreshToken(refreshToken);
     setToken(accessToken);
-    await resolveRole(accessToken);
+    try {
+      await resolveRole(accessToken);
+    } catch (e) {
+      setStartupError(friendlyError(e, "Couldn't finish signing you in."));
+    }
   };
 
   const clearTokens = async () => {
@@ -55,6 +67,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(null);
     setToken(null);
     setRole(null);
+    setStartupError(null);
+  };
+
+  const restoreSession = async () => {
+    setStartupError(null);
+    setIsLoading(true);
+    try {
+      const storedAccess = await SecureStore.getItemAsync(TOKEN_KEY);
+      const storedRefresh = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      if (storedRefresh) setRefreshToken(storedRefresh);
+      if (storedAccess) {
+        setToken(storedAccess);
+        await resolveRole(storedAccess);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        await clearTokens();
+      } else {
+        setStartupError(friendlyError(e, "Couldn't reach the server."));
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -72,16 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    (async () => {
-      const storedAccess = await SecureStore.getItemAsync(TOKEN_KEY);
-      const storedRefresh = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
-      if (storedRefresh) setRefreshToken(storedRefresh);
-      if (storedAccess) {
-        setToken(storedAccess);
-        await resolveRole(storedAccess);
-      }
-      setIsLoading(false);
-    })();
+    restoreSession();
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -107,7 +133,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ token, role, isLoading, signIn, signUp, signOut }}>
+    <AuthContext.Provider
+      value={{ token, role, isLoading, startupError, retryStartup: restoreSession, signIn, signUp, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );

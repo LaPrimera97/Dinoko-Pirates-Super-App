@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import { showToast } from '../ui/FeedbackProvider';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +9,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Switch,
 } from 'react-native';
@@ -57,11 +57,8 @@ async function attachThumbnail(token: string, postId: string, videoUri: string) 
       name: `thumb-${Date.now()}.jpg`,
       mimeType: 'image/jpeg',
     });
-  } catch (e: any) {
-    Alert.alert(
-      'Preview not saved',
-      `The video was published, but its preview image could not be created or uploaded: ${e?.message ?? 'unknown error'}`
-    );
+  } catch {
+    showToast('info', 'Video published, but its preview image could not be saved.');
   }
 }
 
@@ -185,17 +182,12 @@ export default function AdminCreateScreen() {
             failed += 1;
           }
         }
-        if (failed > 0) {
-          Alert.alert(
-            'Published with missing photos',
-            `The post is live with ${items.length - failed} of ${items.length} photos. ${failed} could not be uploaded.`
-          );
-        }
         message = isReel
           ? 'Reel published.'
           : items.length > 1
           ? `Post published with ${items.length - failed} photos.`
           : 'Post published.';
+        if (failed > 0) message += ` ${failed} could not be uploaded.`;
       } else {
         await createStatus(token, trimmedCaption, toMedia(first));
         message = 'Status published.';
@@ -204,7 +196,7 @@ export default function AdminCreateScreen() {
       setItems([]);
       setVideoThumb(null);
       setIsReel(false);
-      Alert.alert('Success', message);
+      showToast(message.includes('could not be uploaded') ? 'info' : 'success', message);
     } catch (e: any) {
       setError(e.message ?? 'Something went wrong.');
     } finally {

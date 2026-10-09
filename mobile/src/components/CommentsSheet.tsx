@@ -1,7 +1,8 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { ToastLayer, confirmAction, showToast } from '../ui/FeedbackProvider';
+import { friendlyError } from '../utils/friendlyError';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -230,39 +231,37 @@ export default function CommentsSheet({
   const handleLongPress = (comment: Comment) => {
     if (!token) return;
     if (role === 'admin') {
-      Alert.alert('Delete this comment?', 'This removes the comment and its replies.', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteComment(comment.id, token);
-              if (postId) onCountChange(postId, -(1 + comment.replies.length));
-              await load(false);
-            } catch (e) {
-              setError(e instanceof ApiError ? e.message : 'Could not delete this comment.');
-            }
-          },
-        },
-      ]);
+      confirmAction({
+        title: 'Delete this comment?',
+        message: 'This removes the comment and its replies.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          await deleteComment(comment.id, token);
+          if (postId) onCountChange(postId, -(1 + comment.replies.length));
+          await load(false);
+        } catch (e) {
+          showToast('error', friendlyError(e, 'Could not delete this comment.'));
+        }
+      });
       return;
     }
-    Alert.alert('Report this comment?', 'Our team will review it.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Report',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await reportComment(comment.id, undefined, token);
-            Alert.alert('Thanks', 'We will review your report.');
-          } catch {
-            Alert.alert('Error', 'Could not submit your report. Please try again.');
-          }
-        },
-      },
-    ]);
+    confirmAction({
+      title: 'Report this comment?',
+      message: 'Our team will review it.',
+      confirmLabel: 'Report',
+      destructive: true,
+    }).then(async (ok) => {
+      if (!ok) return;
+      try {
+        await reportComment(comment.id, undefined, token);
+        showToast('success', 'Thanks, we will review your report.');
+      } catch (e) {
+        showToast('error', friendlyError(e, 'Could not submit your report. Please try again.'));
+      }
+    });
   };
 
   const handleSubmit = async () => {
@@ -359,6 +358,7 @@ export default function CommentsSheet({
           </View>
         </View>
       </KeyboardAvoidingView>
+      <ToastLayer />
     </Modal>
   );
 }

@@ -1,4 +1,5 @@
-﻿import * as FileSystem from 'expo-file-system/legacy';
+import { fetchWithTimeout } from './client';
+import * as FileSystem from 'expo-file-system/legacy';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type Brand = {
@@ -56,7 +57,7 @@ function encodeForm(values: Record<string, string>) {
 }
 
 async function sendText(accessToken: string, fields: BrandFields): Promise<RawResult> {
-  const response = await fetch(`${API_BASE_URL}/admin/brand`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/admin/brand`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${accessToken}`,
