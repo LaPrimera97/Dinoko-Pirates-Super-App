@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "942168300199",
+    "project_id": "super-app-16550",
+    "storage_bucket": "super-app-16550.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:942168300199:android:f081904eab346271acd982",
+        "android_client_info": {
+          "package_name": "com.superapp.dinokopirates"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAg5n4KdnMJq-hBCUkNqUW4GgJpRiWaxXs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
