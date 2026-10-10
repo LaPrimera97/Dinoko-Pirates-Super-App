@@ -111,3 +111,57 @@ def admin(db):
 def post(db, admin):
     from helpers import make_post
     return make_post(db, admin)
+
+
+class FakeBucket:
+    def __init__(self, store):
+        self.store = store
+
+    def upload(self, path, contents, options=None):
+        if self.store.fail_upload:
+            raise Exception("storage down")
+        self.store.uploads.append(path)
+
+    def get_public_url(self, path):
+        return f"http://storage.test/public/post-media/{path}"
+
+    def remove(self, paths):
+        self.store.removed.extend(paths)
+
+
+class FakeStorage:
+    def __init__(self, store):
+        self.store = store
+
+    def from_(self, bucket):
+        return FakeBucket(self.store)
+
+
+class FakeAuthAdmin:
+    def __init__(self, store):
+        self.store = store
+
+    def delete_user(self, uid):
+        if self.store.fail_auth_delete:
+            raise Exception("auth down")
+        self.store.deleted_auth_users.append(uid)
+
+
+class FakeStore:
+    def __init__(self):
+        self.uploads = []
+        self.removed = []
+        self.deleted_auth_users = []
+        self.fail_upload = False
+        self.fail_auth_delete = False
+        self.client = SimpleNamespace(
+            storage=FakeStorage(self),
+            auth=SimpleNamespace(admin=FakeAuthAdmin(self)),
+        )
+
+
+@pytest.fixture()
+def storage(monkeypatch):
+    store = FakeStore()
+    monkeypatch.setattr("app.main.supabase_admin", store.client)
+    return store

@@ -67,3 +67,19 @@ def make_status(db, admin, expired=False):
     db.commit()
     db.refresh(status)
     return status
+
+
+def post_comment(client, token, post, content="Nice one", parent=None):
+    body = {"content": content}
+    if parent:
+        body["parent_comment_id"] = str(parent)
+    return client.post(f"/posts/{post.id}/comments", json=body, headers=auth(token))
+
+
+def at(db, row, when):
+    row.created_at = when
+    db.commit()
+
+
+def path_of(url):
+    return url.split("/post-media/", 1)[1]
