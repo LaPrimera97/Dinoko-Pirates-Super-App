@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 
 from helpers import auth, make_admin, path_of
 from app.models import Message, MessageImage
@@ -160,20 +160,12 @@ def test_admin_message_to_unknown_user(client, db, admin, storage):
     assert db.query(Message).count() == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="send_message uploads the file before checking the admin's user_id, leaving an orphaned file",
-)
 def test_rejected_admin_message_without_user_id_leaves_no_upload(client, db, admin, storage):
     response = send(client, admin, file=JPG)
     assert response.status_code == 400
     assert storage.uploads == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="send_message uploads the file before checking the target user exists, leaving an orphaned file",
-)
 def test_rejected_admin_message_to_unknown_user_leaves_no_upload(client, db, admin, storage):
     response = send(client, admin, file=JPG, user_id="00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404

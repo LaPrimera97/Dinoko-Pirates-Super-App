@@ -1330,11 +1330,6 @@ def send_message(
     if content and len(content) > 5000:
         raise HTTPException(status_code=400, detail="Message content exceeds 5000 character limit.")
 
-    media_url = None
-    media_type = None
-    if file:
-        media_url, _, media_type = _upload_media(file, MESSAGE_ALLOWED_TYPES, MAX_MESSAGE_MEDIA_SIZE_BYTES)
-
     if actor["kind"] == "user":
         target_user_id = actor["id"]
         sender = "user"
@@ -1348,6 +1343,11 @@ def send_message(
         target_user_id = user_id
         sender = "admin"
         admin_id = actor["id"]
+
+    media_url = None
+    media_type = None
+    if file:
+        media_url, _, media_type = _upload_media(file, MESSAGE_ALLOWED_TYPES, MAX_MESSAGE_MEDIA_SIZE_BYTES)
 
     message = Message(
         user_id=target_user_id,
