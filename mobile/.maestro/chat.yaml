@@ -1,6 +1,6 @@
-appId: com.superapp.dinokopirates
+﻿appId: com.superapp.dinokopirates
 ---
-- launchApp
+- runFlow: login.yaml
 - extendedWaitUntil:
     visible: "Open chat"
     timeout: 30000
@@ -16,7 +16,21 @@ appId: com.superapp.dinokopirates
     visible: ${output.msg}
     timeout: 20000
 - takeScreenshot: chat-sent
-- longPressOn: ${output.msg}
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: "Open chat"
+    timeout: 20000
+- tapOn: "Open chat"
+- extendedWaitUntil:
+    visible: ${output.msg}
+    timeout: 20000
+- longPressOn:
+    point: "65%,14%"
+- extendedWaitUntil:
+    visible: "Delete"
+    timeout: 10000
+- takeScreenshot: chat-actions
 - tapOn: "Delete"
 - tapOn:
     text: "Delete"

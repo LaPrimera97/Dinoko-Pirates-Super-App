@@ -1,4 +1,4 @@
-appId: com.superapp.dinokopirates
+﻿appId: com.superapp.dinokopirates
 ---
 - launchApp:
     clearState: true
@@ -9,6 +9,7 @@ appId: com.superapp.dinokopirates
     timeout: 30000
 - tapOn: "Email input"
 - inputText: ${MAESTRO_TEST_EMAIL}
+- hideKeyboard
 - tapOn: "Password input"
 - inputText: ${MAESTRO_TEST_PASSWORD}
 - hideKeyboard
