@@ -50,6 +50,7 @@ export default function LoginScreen() {
       <TextInput
         style={styles.input}
         placeholder="Email"
+        accessibilityLabel="Email input"
         placeholderTextColor={colors.placeholder}
         autoCapitalize="none"
         keyboardType="email-address"
@@ -59,6 +60,7 @@ export default function LoginScreen() {
       <TextInput
         style={styles.input}
         placeholder="Password"
+        accessibilityLabel="Password input"
         placeholderTextColor={colors.placeholder}
         secureTextEntry
         value={password}

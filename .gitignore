@@ -7,3 +7,4 @@ venv/
 .DS_Store
 Official Poster.jpg
 .pytest_cache/
+mobile/.maestro/output/

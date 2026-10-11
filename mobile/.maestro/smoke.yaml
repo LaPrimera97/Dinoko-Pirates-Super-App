@@ -1,0 +1,7 @@
+appId: com.superapp.dinokopirates
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Open chat"
+    timeout: 30000
+- takeScreenshot: smoke

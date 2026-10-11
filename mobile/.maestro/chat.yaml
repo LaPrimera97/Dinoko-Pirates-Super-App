@@ -1,0 +1,27 @@
+appId: com.superapp.dinokopirates
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Open chat"
+    timeout: 30000
+- tapOn: "Open chat"
+- extendedWaitUntil:
+    visible: "Message..."
+    timeout: 20000
+- evalScript: ${output.msg = 'maestro-' + Date.now()}
+- tapOn: "Message..."
+- inputText: ${output.msg}
+- tapOn: "Send message"
+- extendedWaitUntil:
+    visible: ${output.msg}
+    timeout: 20000
+- takeScreenshot: chat-sent
+- longPressOn: ${output.msg}
+- tapOn: "Delete"
+- tapOn:
+    text: "Delete"
+    optional: true
+- extendedWaitUntil:
+    notVisible: ${output.msg}
+    timeout: 20000
+- takeScreenshot: chat-deleted

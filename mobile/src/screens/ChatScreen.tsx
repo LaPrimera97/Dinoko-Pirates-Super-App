@@ -514,6 +514,7 @@ export default function ChatScreen() {
               ]}
               onPress={() => handleSend()}
               disabled={isSending || (!draft.trim() && !pendingAttachment)}
+              accessibilityLabel="Send message"
             >
               {isSending ? (
                 <ActivityIndicator size="small" color={colors.white} />
