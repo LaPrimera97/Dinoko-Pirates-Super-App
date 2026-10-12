@@ -170,7 +170,12 @@ def login(request: Request, body: LoginBody):
             "access_token": result.session.access_token,
             "refresh_token": result.session.refresh_token,
         }
-    except Exception:
+    except Exception as e:
+        code = getattr(e, "code", None)
+        message = str(getattr(e, "message", "") or "")
+        logging.info("Login failed: code=%s", code)
+        if code == "email_not_confirmed" or "email not confirmed" in message.lower():
+            raise HTTPException(status_code=401, detail="Please confirm your email first. Check your inbox for the confirmation link.")
         raise HTTPException(status_code=401, detail="Invalid login credentials")
 
 
