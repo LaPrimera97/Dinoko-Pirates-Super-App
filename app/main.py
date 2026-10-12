@@ -796,6 +796,7 @@ class CommentOut(BaseModel):
     author_type: str
     author_username: str
     author_verified: bool = False
+    author_avatar_url: Optional[str] = None
     content: str
     is_deleted: bool
     created_at: datetime
@@ -853,12 +854,18 @@ def create_comment(
         preview = body.content if len(body.content) <= 100 else body.content[:97] + "..."
         _send_push_notification(db, parent.user_id, f"{_brand_name(db)} replied to your comment", preview)
 
+    if actor["kind"] == "user":
+        author_row = db.query(User).filter(User.id == actor["id"]).first()
+    else:
+        author_row = db.query(Admin).filter(Admin.id == actor["id"]).first()
+
     return CommentOut(
         id=comment.id,
         post_id=comment.post_id,
         parent_comment_id=comment.parent_comment_id,
         author_type=actor["kind"],
         author_username=actor["username"],
+        author_avatar_url=author_row.avatar_url if author_row else None,
         content=comment.content,
         is_deleted=comment.is_deleted,
         created_at=comment.created_at,
@@ -888,10 +895,11 @@ def _build_comment_tree(
     user_ids = {c.user_id for c in comments if c.user_id}
     admin_ids = {c.admin_id for c in comments if c.admin_id}
 
-    usernames_by_user_id = (
-        {u.id: u.username for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}
         if user_ids else {}
     )
+    usernames_by_user_id = {uid: u.username for uid, u in users_by_id.items()}
     admins_by_id = (
         {a.id: a for a in db.query(Admin).filter(Admin.id.in_(admin_ids)).all()}
         if admin_ids else {}
@@ -907,11 +915,13 @@ def _build_comment_tree(
             author_type = "user"
             author_username = usernames_by_user_id.get(c.user_id, "unknown")
             author_verified = False
+            author_avatar_url = users_by_id[c.user_id].avatar_url if c.user_id in users_by_id else None
         else:
             author_type = "admin"
             author_username = usernames_by_admin_id.get(c.admin_id, "unknown")
             author_admin = admins_by_id.get(c.admin_id)
             author_verified = author_admin.is_verified if author_admin else False
+            author_avatar_url = author_admin.avatar_url if author_admin else None
 
         child_nodes = sorted(
             children_by_parent.get(c.id, []), key=lambda x: x.created_at
@@ -923,6 +933,7 @@ def _build_comment_tree(
             author_type=author_type,
             author_username=author_username,
             author_verified=author_verified,
+            author_avatar_url=author_avatar_url,
             content="[deleted]" if c.is_deleted else c.content,
             is_deleted=c.is_deleted,
             created_at=c.created_at,
@@ -1932,6 +1943,7 @@ def get_admin_threads(auth=Depends(require_admin), db: Session = Depends(get_db)
         {
             "user_id": user.id,
             "username": user.username,
+            "avatar_url": user.avatar_url,
             "last_message": message.content,
             "last_media_type": message.media_type,
             "last_sender": message.sender,
