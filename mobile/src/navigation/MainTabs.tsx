@@ -1,13 +1,10 @@
-﻿import { useCallback, useEffect, useState } from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+﻿import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import HomeScreen from '../screens/HomeScreen';
 import EventsScreen from '../screens/EventsScreen';
 import ProfileTabScreen from '../screens/ProfileTabScreen';
 import ProfileTabIcon from '../components/ProfileTabIcon';
-import { useAuth } from '../context/AuthContext';
-import { useBrand } from '../context/BrandContext';
-import { getStatuses } from '../api/statuses';
+import { MyProfileProvider, useMyProfile } from '../context/MyProfileContext';
 import { darkHeader } from './headerStyle';
 import { colors } from '../theme';
 
@@ -29,27 +26,11 @@ const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typ
   Profile: { on: 'person', off: 'person-outline' },
 };
 
-export default function MainTabs() {
-  const { token } = useAuth();
-  const { brand } = useBrand();
-  const [hasStatus, setHasStatus] = useState(false);
-
-  const refreshRing = useCallback(async () => {
-    try {
-      const data = await getStatuses(token);
-      setHasStatus(data.length > 0);
-    } catch {
-      return;
-    }
-  }, [token]);
-
-  useEffect(() => {
-    refreshRing();
-  }, [refreshRing]);
+function MainTabsInner() {
+  const { avatarUrl } = useMyProfile();
 
   return (
     <Tab.Navigator
-      screenListeners={{ state: () => { refreshRing(); } }}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarShowLabel: false,
@@ -59,14 +40,7 @@ export default function MainTabs() {
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
         tabBarIcon: ({ focused, color }) => {
           if (route.name === 'Profile') {
-            return (
-              <ProfileTabIcon
-                focused={focused}
-                color={color}
-                hasStatus={hasStatus}
-                photoUrl={brand?.photo_url}
-              />
-            );
+            return <ProfileTabIcon focused={focused} color={color} photoUrl={avatarUrl} />;
           }
           const icon = ICONS[route.name];
           return <Ionicons name={focused ? icon.on : icon.off} size={26} color={color} />;
@@ -79,5 +53,13 @@ export default function MainTabs() {
       <Tab.Screen name="Events" component={EventsScreen} options={{ headerShown: true, title: 'Events', ...darkHeader }} />
       <Tab.Screen name="Profile" component={ProfileTabScreen} options={{ headerShown: true, title: 'Profile', ...darkHeader }} />
     </Tab.Navigator>
+  );
+}
+
+export default function MainTabs() {
+  return (
+    <MyProfileProvider>
+      <MainTabsInner />
+    </MyProfileProvider>
   );
 }

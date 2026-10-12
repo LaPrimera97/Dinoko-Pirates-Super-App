@@ -29,6 +29,7 @@ import { getPosts, reactToPost, Post, FeedSort } from '../api/posts';
 import { REACTION_EMOJIS } from '../api/comments';
 import { getStatuses, Status } from '../api/statuses';
 import BrandHeader from '../components/BrandHeader';
+import StatusRingButton from '../components/StatusRingButton';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -386,6 +387,12 @@ export default function HomeScreen() {
           >
             <Ionicons name="chatbubble-ellipses-outline" size={24} color="#ffffff" />
           </TouchableOpacity>
+          {statuses.length > 0 ? (
+            <StatusRingButton
+              photoUrl={[...statuses].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]?.media_url}
+              onPress={() => setViewerVisible(true)}
+            />
+          ) : null}
         </View>
       )}
 
