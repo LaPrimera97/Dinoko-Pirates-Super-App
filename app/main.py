@@ -1591,6 +1591,7 @@ def get_my_profile(user: User = Depends(get_current_local_user)):
         "id": user.id,
         "username": user.username,
         "email": user.email,
+        "avatar_url": user.avatar_url,
         "created_at": user.created_at,
     }
 
@@ -1620,10 +1621,46 @@ def delete_my_account(
     current_user.username = f"deleted_user_{anon_suffix}"
     current_user.email = f"deleted_{anon_suffix}@deleted.local"
     current_user.auth_uid = None
+    old_avatar_url = current_user.avatar_url
     current_user.avatar_url = None
     db.commit()
+    _delete_stored_media(old_avatar_url)
 
     return AccountDeleteAck(status="deleted")
+
+
+@app.put("/users/me/avatar")
+@limiter.limit("20/hour")
+def set_my_avatar(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    new_url, _ = _upload_post_image(file)
+    old_url = current_user.avatar_url
+    current_user.avatar_url = new_url
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        _delete_stored_media(new_url)
+        raise
+    _delete_stored_media(old_url)
+    return {"avatar_url": new_url}
+
+
+@app.delete("/users/me/avatar", status_code=204)
+@limiter.limit("20/hour")
+def remove_my_avatar(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    old_url = current_user.avatar_url
+    current_user.avatar_url = None
+    db.commit()
+    _delete_stored_media(old_url)
 
 
 DEFAULT_BRAND_NAME = "Dinoko Pirates"
