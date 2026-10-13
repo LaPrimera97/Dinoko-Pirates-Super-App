@@ -4,7 +4,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { getCachedRatio } from '../utils/imageRatio';
 import { PhotoViewer } from './PhotoCarousel';
 
-export default function SinglePhoto({ uri, style }: { uri: string; style?: StyleProp<ImageStyle> }) {
+export default function SinglePhoto({
+  uri,
+  style,
+  postId,
+  caption,
+}: {
+  uri: string;
+  style?: StyleProp<ImageStyle>;
+  postId?: string;
+  caption?: string | null;
+}) {
   const [aspectRatio, setAspectRatio] = useState(() => getCachedRatio(uri) ?? 1);
   const [open, setOpen] = useState(false);
 
@@ -27,7 +37,7 @@ export default function SinglePhoto({ uri, style }: { uri: string; style?: Style
       >
         <Ionicons name="expand-outline" size={18} color="#ffffff" />
       </TouchableOpacity>
-      {open && <PhotoViewer urls={[uri]} startIndex={0} onClose={() => setOpen(false)} />}
+      {open && <PhotoViewer urls={[uri]} startIndex={0} postId={postId} caption={caption} onClose={() => setOpen(false)} />}
     </View>
   );
 }

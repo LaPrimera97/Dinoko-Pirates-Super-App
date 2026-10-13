@@ -15,7 +15,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +30,7 @@ import {
   REACTION_EMOJIS,
   Comment,
 } from '../api/comments';
-import { reportPost, reportComment } from '../api/reports';
+import { reportComment } from '../api/reports';
 import { deletePost } from '../api/admin';
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
@@ -39,10 +38,8 @@ import PostVideo from '../components/PostVideo';
 import PhotoCarousel from '../components/PhotoCarousel';
 import SinglePhoto from '../components/SinglePhoto';
 import { CommentRow, removeDeleted, applyReaction } from '../components/CommentsSheet';
-import { useBrand } from '../context/BrandContext';
 import BrandName from '../components/BrandName';
 import { formatRelativeTime } from '../utils/time';
-import { buildShareMessage } from '../utils/share';
 import { colors } from '../theme';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
@@ -167,37 +164,6 @@ export default function PostDetailScreen() {
     });
   };
 
-  const handleReportPost = () => {
-    if (!token || !post) return;
-    confirmAction({
-      title: 'Report this post?',
-      message: 'Our team will review it.',
-      confirmLabel: 'Report',
-      destructive: true,
-    }).then(async (ok) => {
-      if (!ok) return;
-      try {
-        await reportPost(post.id, undefined, token);
-        showToast('success', 'Thanks, we will review your report.');
-      } catch (e) {
-        showToast('error', friendlyError(e, 'Could not submit your report. Please try again.'));
-      }
-    });
-  };
-
-  const { name: brandName } = useBrand();
-
-  const handleShare = async () => {
-    if (!post) return;
-    try {
-      await Share.share({
-        message: buildShareMessage(post.id, post.caption, brandName),
-      });
-    } catch {
-      return;
-    }
-  };
-
   const handleReactToPost = async (emoji: string) => {
     if (!token || !post) return;
     setOpenPickerId(null);
@@ -272,11 +238,11 @@ export default function PostDetailScreen() {
               </View>
             )}
             {post?.media_url && post.media_type === 'video' ? (
-              <PostVideo uri={post.media_url} posterUri={post.thumbnail_url} autoPlay style={styles.media} />
+              <PostVideo uri={post.media_url} posterUri={post.thumbnail_url} autoPlay style={styles.media} postId={post.id} caption={post.caption} />
             ) : post?.media_urls && post.media_urls.length > 1 ? (
-              <PhotoCarousel urls={post.media_urls} />
+              <PhotoCarousel urls={post.media_urls} postId={post.id} caption={post.caption} />
             ) : post?.media_url ? (
-              <SinglePhoto uri={post.media_url} style={styles.media} />
+              <SinglePhoto uri={post.media_url} style={styles.media} postId={post.id} caption={post.caption} />
             ) : null}
 
             <View style={styles.actionRow}>
@@ -298,19 +264,12 @@ export default function PostDetailScreen() {
                 <Ionicons name="chatbubble-outline" size={24} color={colors.textPrimary} />
                 <Text style={styles.actionCount}>{total}</Text>
               </View>
-              <TouchableOpacity style={styles.action} onPress={handleShare} accessibilityLabel="Share post">
-                <Ionicons name="paper-plane-outline" size={24} color={colors.textPrimary} />
-              </TouchableOpacity>
               <View style={{ flex: 1 }} />
               {role === 'admin' ? (
                 <TouchableOpacity onPress={handleDeletePost} hitSlop={8} accessibilityLabel="Delete post">
                   <Ionicons name="trash-outline" size={22} color={colors.danger} />
                 </TouchableOpacity>
-              ) : (
-                <TouchableOpacity onPress={handleReportPost} hitSlop={8} accessibilityLabel="Report post">
-                  <Ionicons name="flag-outline" size={22} color={colors.textSecondary} />
-                </TouchableOpacity>
-              )}
+              ) : null}
             </View>
 
             {postPickerOpen && (

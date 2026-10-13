@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCachedRatio, measureRatio } from '../utils/imageRatio';
 import ZoomableImage from './ZoomableImage';
+import PostMenuButton from './PostMenuButton';
 
 const MIN_RATIO = 0.75;
 const MAX_RATIO = 1.6;
@@ -43,15 +44,43 @@ export function PhotoViewer({
   urls,
   startIndex,
   onClose,
+  postId,
+  caption,
 }: {
   urls: string[];
   startIndex: number;
   onClose: () => void;
+  postId?: string;
+  caption?: string | null;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(startIndex);
   const [locked, setLocked] = useState(false);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const uri = urls[index];
+    if (!uri) return;
+    let alive = true;
+    const cached = getCachedRatio(uri);
+    if (cached) {
+      setRatios((prev) => (prev[uri] === cached ? prev : { ...prev, [uri]: cached }));
+      return;
+    }
+    measureRatio(uri).then((r) => {
+      if (alive && r) setRatios((prev) => ({ ...prev, [uri]: r }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [index, urls]);
+
+  const viewRatio = ratios[urls[index]];
+  const imgHeight = viewRatio ? Math.min(height, width / viewRatio) : 0;
+  const imgTop = viewRatio ? (height - imgHeight) / 2 : 0;
+  const minMenuTop = urls.length > 1 ? insets.top + 48 : insets.top + 10;
+  const menuTop = viewRatio ? Math.max(minMenuTop, imgTop + 6) : minMenuTop;
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -78,9 +107,14 @@ export function PhotoViewer({
         >
           <Ionicons name="close" size={26} color="#ffffff" />
         </TouchableOpacity>
-        <Text style={[styles.viewerCount, { top: insets.top + 18 }]}>
-          {index + 1} / {urls.length}
-        </Text>
+        {urls.length > 1 ? (
+          <Text style={[styles.viewerCount, { top: insets.top + 18 }]}>
+            {index + 1} / {urls.length}
+          </Text>
+        ) : null}
+        {postId ? (
+          <PostMenuButton postId={postId} caption={caption} top={menuTop} right={14} beforeReport={onClose} />
+        ) : null}
       </GestureHandlerRootView>
     </Modal>
   );
@@ -117,9 +151,13 @@ function PhotoPage({
 export default function PhotoCarousel({
   urls,
   onPressPhoto,
+  postId,
+  caption,
 }: {
   urls: string[];
   onPressPhoto?: (index: number) => void;
+  postId?: string;
+  caption?: string | null;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth);
@@ -172,7 +210,13 @@ export default function PhotoCarousel({
         </View>
       )}
       {viewerIndex !== null && (
-        <PhotoViewer urls={urls} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
+        <PhotoViewer
+          urls={urls}
+          startIndex={viewerIndex}
+          postId={postId}
+          caption={caption}
+          onClose={() => setViewerIndex(null)}
+        />
       )}
     </GestureHandlerRootView>
   );

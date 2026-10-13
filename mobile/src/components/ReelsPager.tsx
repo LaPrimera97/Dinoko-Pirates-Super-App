@@ -6,6 +6,8 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useBrand } from '../context/BrandContext';
 import type { Post } from '../api/posts';
 import { REACTION_EMOJIS } from '../api/comments';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import PostMenuButton from './PostMenuButton';
 
 function ReelPlayer({ uri, paused }: { uri: string; paused: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
@@ -49,6 +51,7 @@ function ReelItem({
 }) {
   const [paused, setPaused] = useState(false);
   const { name: brandName } = useBrand();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     setPaused(false);
@@ -137,6 +140,8 @@ function ReelItem({
           <Text style={styles.actionCount}>{post.comment_count}</Text>
         </TouchableOpacity>
       </View>
+
+      <PostMenuButton postId={post.id} caption={post.caption} top={insets.top + 8} left={12} />
     </View>
   );
 }

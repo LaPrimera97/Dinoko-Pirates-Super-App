@@ -15,7 +15,6 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  Share,
   LayoutAnimation,
   NativeSyntheticEvent,
   NativeScrollEvent,
@@ -41,7 +40,6 @@ import ReelsPager from '../components/ReelsPager';
 import CommentsSheet from '../components/CommentsSheet';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
-import { buildShareMessage } from '../utils/share';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -89,23 +87,11 @@ function PostCard({
     onReact(emoji);
   };
 
-  const { name: brandName } = useBrand();
-
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: buildShareMessage(post.id, post.caption, brandName),
-      });
-    } catch {
-      // Share sheet dismissed/cancelled -- nothing to do.
-    }
-  };
-
   return (
     <Pressable style={styles.card} onPress={onPress}>
       <View>
       {post.media_url && post.media_type === 'video' ? (
-        <PostVideo
+        <PostVideo postId={post.id} caption={post.caption}
           uri={post.media_url}
           posterUri={post.thumbnail_url}
           onBeforePlay={() => {
@@ -117,9 +103,9 @@ function PostCard({
           }}
         />
       ) : post.media_urls && post.media_urls.length > 1 ? (
-        <PhotoCarousel urls={post.media_urls} onPressPhoto={() => onPress()} />
+        <PhotoCarousel urls={post.media_urls} onPressPhoto={() => onPress()} postId={post.id} caption={post.caption} />
       ) : post.media_url ? (
-        <SinglePhoto uri={post.media_url} style={styles.cardImage} />
+        <SinglePhoto uri={post.media_url} style={styles.cardImage} postId={post.id} caption={post.caption} />
       ) : null}
       <View style={styles.timeBadge} pointerEvents="none">
         <Text style={styles.timeBadgeText}>{formatRelativeTime(post.created_at)}</Text>
@@ -160,9 +146,6 @@ function PostCard({
         >
           <Ionicons name="chatbubble-outline" size={24} color={colors.textPrimary} />
           {post.comment_count > 0 && <Text style={styles.ixActionCount}>{post.comment_count}</Text>}
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.ixAction} onPress={handleShare} accessibilityLabel="Share">
-          <Ionicons name="paper-plane-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
       {reactions.length > 1 && (
