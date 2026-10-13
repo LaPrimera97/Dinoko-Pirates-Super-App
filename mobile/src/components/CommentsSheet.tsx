@@ -77,6 +77,21 @@ export function CommentRow({
 
   return (
     <View>
+      {pickerOpen && (
+        <View style={[styles.picker, depth > 0 && styles.replyRow]}>
+          {REACTION_EMOJIS.map((emoji) => (
+            <TouchableOpacity
+              key={emoji}
+              onPress={() => {
+                onPickerChange(null);
+                onReact(comment, emoji);
+              }}
+            >
+              <Text style={styles.pickerEmoji}>{emoji}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
       <View style={[styles.row, depth > 0 && styles.replyRow]}>
         {comment.author_avatar_url ? (
           <Image source={{ uri: comment.author_avatar_url }} style={styles.avatarPhoto} />
@@ -121,21 +136,6 @@ export function CommentRow({
           {total > 0 && <Text style={styles.heartCount}>{total}</Text>}
         </TouchableOpacity>
       </View>
-      {pickerOpen && (
-        <View style={[styles.picker, depth > 0 && styles.replyRow]}>
-          {REACTION_EMOJIS.map((emoji) => (
-            <TouchableOpacity
-              key={emoji}
-              onPress={() => {
-                onPickerChange(null);
-                onReact(comment, emoji);
-              }}
-            >
-              <Text style={styles.pickerEmoji}>{emoji}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
       {depth === 0 && replyCount > 0 && (
         <TouchableOpacity style={styles.viewReplies} onPress={onToggle}>
           <View style={styles.replyLine} />
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     gap: 14,
     alignSelf: 'flex-start',
     marginLeft: 54,
-    marginBottom: 6,
+    marginTop: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 18,
