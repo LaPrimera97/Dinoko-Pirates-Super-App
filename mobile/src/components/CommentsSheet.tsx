@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -77,9 +78,13 @@ export function CommentRow({
   return (
     <View>
       <View style={[styles.row, depth > 0 && styles.replyRow]}>
-        <View style={[styles.avatar, comment.author_type === 'admin' && styles.avatarAdmin]}>
-          <Text style={styles.avatarText}>{initial}</Text>
-        </View>
+        {comment.author_avatar_url ? (
+          <Image source={{ uri: comment.author_avatar_url }} style={styles.avatarPhoto} />
+        ) : (
+          <View style={[styles.avatar, comment.author_type === 'admin' && styles.avatarAdmin]}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </View>
+        )}
         <Pressable
           style={styles.body}
           onPress={() => onPickerChange(null)}
@@ -404,6 +409,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarAdmin: { backgroundColor: colors.accent },
+  avatarPhoto: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surface },
   avatarText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   body: { flex: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },

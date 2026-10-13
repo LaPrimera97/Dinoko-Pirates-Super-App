@@ -9,6 +9,7 @@ export type AdminMe = {
 export type Thread = {
   user_id: string;
   username: string;
+  avatar_url?: string | null;
   last_message: string | null;
   last_media_type: string | null;
   last_sender: string;

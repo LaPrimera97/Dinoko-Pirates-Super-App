@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import {
   View,
   Text,
+  Image,
   FlatList,
   TouchableOpacity,
   StyleSheet,
@@ -92,12 +93,20 @@ export default function AdminMessagesScreen() {
         <TouchableOpacity
           style={styles.row}
           onPress={() =>
-            navigation.navigate('AdminChat', { userId: item.user_id, username: item.username })
+            navigation.navigate('AdminChat', {
+              userId: item.user_id,
+              username: item.username,
+              avatarUrl: item.avatar_url ?? null,
+            })
           }
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarInitial}>{item.username.charAt(0).toUpperCase()}</Text>
-          </View>
+          {item.avatar_url ? (
+            <Image source={{ uri: item.avatar_url }} style={styles.avatarImage} />
+          ) : (
+            <View style={styles.avatar}>
+              <Text style={styles.avatarInitial}>{item.username.charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
           <View style={styles.rowText}>
             <Text style={styles.username}>{item.username}</Text>
             <ThreadPreview thread={item} />
@@ -130,6 +139,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   avatarInitial: { color: colors.white, fontWeight: '700' },
+  avatarImage: { width: 44, height: 44, borderRadius: 22, marginRight: 12, backgroundColor: colors.card },
   rowText: { flex: 1 },
   username: { fontWeight: '600', fontSize: 15, color: colors.textPrimary },
   preview: { color: colors.textSecondary, fontSize: 13 },

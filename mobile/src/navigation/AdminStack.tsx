@@ -13,7 +13,7 @@ export type AdminStackParamList = {
   Tabs: undefined;
   PostDetail: { postId: string };
   Messages: undefined;
-  AdminChat: { userId: string; username: string };
+  AdminChat: { userId: string; username: string; avatarUrl?: string | null };
   AdminBrand: undefined;
   AdminEvents: undefined;
   AdminReports: undefined;

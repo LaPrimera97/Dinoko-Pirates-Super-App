@@ -20,6 +20,7 @@ export type Comment = {
   author_type: 'user' | 'admin';
   author_username: string;
   author_verified: boolean;
+  author_avatar_url?: string | null;
   content: string;
   is_deleted: boolean;
   created_at: string;

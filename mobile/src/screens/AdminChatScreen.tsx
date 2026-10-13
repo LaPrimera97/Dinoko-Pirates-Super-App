@@ -35,6 +35,7 @@ import { deleteMessage, clearChat, reactToMessage } from '../api/messages';
 import { useNavigation } from '@react-navigation/native';
 import { Alert } from 'react-native';
 import PdfBubble from '../components/PdfBubble';
+import FanAvatar from '../components/FanAvatar';
 import PostVideo from '../components/PostVideo';
 import {
   useAudioPlayer,
@@ -93,10 +94,21 @@ function VoiceBubble({ uri, isMine }: { uri: string; isMine: boolean }) {
   );
 }
 
-function MessageBubble({ message, onDelete }: { message: Message; onDelete?: (m: Message) => void }) {
+function MessageBubble({
+  message,
+  onDelete,
+  fanAvatarUrl,
+  fanName,
+}: {
+  message: Message;
+  onDelete?: (m: Message) => void;
+  fanAvatarUrl?: string | null;
+  fanName?: string | null;
+}) {
   const isMine = message.sender === 'admin';
   return (
     <View style={[styles.bubbleRow, isMine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
+      {!isMine ? <FanAvatar url={fanAvatarUrl} name={fanName} /> : null}
       <TouchableOpacity
         activeOpacity={1}
         delayLongPress={350}
@@ -140,7 +152,7 @@ function MessageBubble({ message, onDelete }: { message: Message; onDelete?: (m:
 
 export default function AdminChatScreen() {
   const { params } = useRoute<Route>();
-  const { userId } = params;
+  const { userId, username, avatarUrl } = params;
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -454,7 +466,14 @@ export default function AdminChatScreen() {
         keyExtractor={(item) => item.id}
         ListEmptyComponent={<Text style={styles.placeholder}>No messages in this thread yet.</Text>}
         ListHeaderComponent={error ? <InlineError message={error} style={{ marginHorizontal: 12 }} /> : null}
-        renderItem={({ item }) => <MessageBubble message={item} onDelete={openActions} />}
+        renderItem={({ item }) => (
+          <MessageBubble
+            message={item}
+            onDelete={openActions}
+            fanAvatarUrl={avatarUrl}
+            fanName={username}
+          />
+        )}
       />
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>

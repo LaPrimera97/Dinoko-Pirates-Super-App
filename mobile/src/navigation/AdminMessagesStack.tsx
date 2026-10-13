@@ -4,7 +4,7 @@ import AdminChatScreen from '../screens/AdminChatScreen';
 
 export type AdminMessagesStackParamList = {
   ThreadList: undefined;
-  AdminChat: { userId: string; username: string };
+  AdminChat: { userId: string; username: string; avatarUrl?: string | null };
 };
 
 const Stack = createNativeStackNavigator<AdminMessagesStackParamList>();
