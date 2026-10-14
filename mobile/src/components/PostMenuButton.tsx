@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -14,13 +14,15 @@ export default function PostMenuButton({
   postId,
   caption,
   top,
+  bottom,
   right,
   left,
   beforeReport,
 }: {
   postId: string;
   caption?: string | null;
-  top: number;
+  top?: number;
+  bottom?: number;
   right?: number;
   left?: number;
   beforeReport?: () => void;
@@ -30,6 +32,8 @@ export default function PostMenuButton({
   const [open, setOpen] = useState(false);
   const canReport = !!token && role !== 'admin';
   const anchor = left !== undefined ? { left } : { right: right ?? 14 };
+  const buttonVertical = bottom !== undefined ? { bottom } : { top: top ?? 0 };
+  const menuVertical = bottom !== undefined ? { bottom: bottom + 44 } : { top: (top ?? 0) + 44 };
 
   const handleShare = async () => {
     setOpen(false);
@@ -67,7 +71,7 @@ export default function PostMenuButton({
     <>
       {open ? <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} /> : null}
       <TouchableOpacity
-        style={[styles.button, { top }, anchor]}
+        style={[styles.button, buttonVertical, anchor]}
         onPress={() => setOpen((o) => !o)}
         hitSlop={10}
         accessibilityLabel="More options"
@@ -75,7 +79,7 @@ export default function PostMenuButton({
         <Ionicons name="ellipsis-vertical" size={20} color="#ffffff" />
       </TouchableOpacity>
       {open ? (
-        <View style={[styles.menu, { top: top + 44 }, anchor]}>
+        <View style={[styles.menu, menuVertical, anchor]}>
           <TouchableOpacity style={styles.item} onPress={handleShare} accessibilityLabel="Share post">
             <Text style={styles.itemText}>Share</Text>
           </TouchableOpacity>

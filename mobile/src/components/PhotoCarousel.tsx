@@ -57,30 +57,7 @@ export function PhotoViewer({
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(startIndex);
   const [locked, setLocked] = useState(false);
-  const [ratios, setRatios] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    const uri = urls[index];
-    if (!uri) return;
-    let alive = true;
-    const cached = getCachedRatio(uri);
-    if (cached) {
-      setRatios((prev) => (prev[uri] === cached ? prev : { ...prev, [uri]: cached }));
-      return;
-    }
-    measureRatio(uri).then((r) => {
-      if (alive && r) setRatios((prev) => ({ ...prev, [uri]: r }));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [index, urls]);
-
-  const viewRatio = ratios[urls[index]];
-  const imgHeight = viewRatio ? Math.min(height, width / viewRatio) : 0;
-  const imgTop = viewRatio ? (height - imgHeight) / 2 : 0;
-  const minMenuTop = urls.length > 1 ? insets.top + 48 : insets.top + 10;
-  const menuTop = viewRatio ? Math.max(minMenuTop, imgTop + 6) : minMenuTop;
+  const multiple = urls.length > 1;
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -107,13 +84,29 @@ export function PhotoViewer({
         >
           <Ionicons name="close" size={26} color="#ffffff" />
         </TouchableOpacity>
-        {urls.length > 1 ? (
+        {multiple ? (
           <Text style={[styles.viewerCount, { top: insets.top + 18 }]}>
             {index + 1} / {urls.length}
           </Text>
         ) : null}
         {postId ? (
-          <PostMenuButton postId={postId} caption={caption} top={menuTop} right={14} beforeReport={onClose} />
+          multiple ? (
+            <PostMenuButton
+              postId={postId}
+              caption={caption}
+              bottom={insets.bottom + 14}
+              right={14}
+              beforeReport={onClose}
+            />
+          ) : (
+            <PostMenuButton
+              postId={postId}
+              caption={caption}
+              top={insets.top + 10}
+              right={14}
+              beforeReport={onClose}
+            />
+          )
         ) : null}
       </GestureHandlerRootView>
     </Modal>

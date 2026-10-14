@@ -1,9 +1,12 @@
-import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, StyleProp, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostMenuButton from './PostMenuButton';
+
+const noop = () => {};
 
 function FullScreenVideo({
   uri,
@@ -61,19 +64,26 @@ function ActivePlayer({
 }) {
   const [full, setFull] = useState(false);
   const [startAt, setStartAt] = useState(0);
+  const focused = useIsFocused();
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
     p.play();
   });
 
+  useEffect(() => {
+    if (!focused) player.pause();
+  }, [focused, player]);
+
   const video = (
-    <VideoView
-      player={player}
-      style={[styles.video, style]}
-      nativeControls
-      contentFit="contain"
-      fullscreenOptions={postId ? { enable: false } : undefined}
-    />
+    <Pressable onPress={noop} style={styles.guard}>
+      <VideoView
+        player={player}
+        style={[styles.video, style]}
+        nativeControls
+        contentFit="contain"
+        fullscreenOptions={postId ? { enable: false } : undefined}
+      />
+    </Pressable>
   );
 
   if (!postId) return video;
@@ -85,7 +95,7 @@ function ActivePlayer({
   };
 
   return (
-    <View style={{ width: '100%' }}>
+    <View style={styles.guard}>
       {video}
       <TouchableOpacity style={styles.expand} onPress={openFull} hitSlop={10} accessibilityLabel="Expand video">
         <Ionicons name="expand-outline" size={18} color="#ffffff" />
@@ -136,6 +146,7 @@ export default function PostVideo({
 }
 
 const styles = StyleSheet.create({
+  guard: { width: '100%' },
   video: { width: '100%', aspectRatio: 1, backgroundColor: '#000000' },
   poster: {
     width: '100%',
