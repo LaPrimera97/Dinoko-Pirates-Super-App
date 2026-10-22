@@ -38,6 +38,7 @@ function ReelItem({
   onReact,
   onOpenPost,
   bottomPad,
+  onDeleted,
 }: {
   post: Post;
   height: number;
@@ -48,6 +49,7 @@ function ReelItem({
   onReact: (postId: string, emoji: string) => void;
   onOpenPost: (postId: string) => void;
   bottomPad: number;
+  onDeleted: (postId: string) => void;
 }) {
   const [paused, setPaused] = useState(false);
   const { name: brandName } = useBrand();
@@ -141,7 +143,7 @@ function ReelItem({
         </TouchableOpacity>
       </View>
 
-      <PostMenuButton postId={post.id} caption={post.caption} top={insets.top + 8} left={12} />
+      <PostMenuButton postId={post.id} caption={post.caption} top={insets.top + 8} left={12} onDeleted={onDeleted} />
     </View>
   );
 }
@@ -162,6 +164,8 @@ export default function ReelsPager({
   const [height, setHeight] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pickerId, setPickerId] = useState<string | null>(null);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const visiblePosts = posts.filter((p) => !deletedIds.includes(p.id));
   const focused = useIsFocused();
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -177,7 +181,7 @@ export default function ReelsPager({
     <View style={styles.root} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
       {height > 0 ? (
         <FlatList
-          data={posts}
+          data={visiblePosts}
           keyExtractor={(item) => item.id}
           extraData={{ activeIndex, pickerId, focused }}
           getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
@@ -201,6 +205,7 @@ export default function ReelsPager({
               onReact={onReact}
               onOpenPost={onOpenPost}
               bottomPad={bottomPad}
+              onDeleted={(id) => setDeletedIds((prev) => [...prev, id])}
             />
           )}
         />

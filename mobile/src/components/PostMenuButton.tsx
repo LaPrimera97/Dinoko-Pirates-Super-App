@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { reportPost } from '../api/reports';
+import { deletePost } from '../api/admin';
 import type { Post } from '../api/posts';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
@@ -18,6 +19,7 @@ export default function PostMenuButton({
   right,
   left,
   beforeReport,
+  onDeleted,
 }: {
   postId: string;
   caption?: string | null;
@@ -26,11 +28,13 @@ export default function PostMenuButton({
   right?: number;
   left?: number;
   beforeReport?: () => void;
+  onDeleted?: (postId: string) => void;
 }) {
   const { token, role } = useAuth();
   const { name: brandName } = useBrand();
   const [open, setOpen] = useState(false);
   const canReport = !!token && role !== 'admin';
+  const canDelete = !!token && role === 'admin' && !!onDeleted;
   const anchor = left !== undefined ? { left } : { right: right ?? 14 };
   const buttonVertical = bottom !== undefined ? { bottom } : { top: top ?? 0 };
   const menuVertical = bottom !== undefined ? { bottom: bottom + 44 } : { top: (top ?? 0) + 44 };
@@ -67,6 +71,25 @@ export default function PostMenuButton({
     }, beforeReport ? 350 : 0);
   };
 
+  const handleDelete = () => {
+    setOpen(false);
+    confirmAction({
+      title: 'Delete this post?',
+      message: 'This permanently removes the post and its media.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }).then(async (ok) => {
+      if (!ok) return;
+      try {
+        await deletePost(token as string, postId);
+        showToast('success', 'Post deleted.');
+        onDeleted?.(postId);
+      } catch (e) {
+        showToast('error', friendlyError(e, 'Could not delete the post. Please try again.'));
+      }
+    });
+  };
+
   return (
     <>
       {open ? <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} /> : null}
@@ -86,6 +109,11 @@ export default function PostMenuButton({
           {canReport ? (
             <TouchableOpacity style={styles.item} onPress={handleReport} accessibilityLabel="Report post">
               <Text style={[styles.itemText, { color: colors.danger }]}>Report</Text>
+            </TouchableOpacity>
+          ) : null}
+          {canDelete ? (
+            <TouchableOpacity style={styles.item} onPress={handleDelete} accessibilityLabel="Delete post">
+              <Text style={[styles.itemText, { color: colors.danger }]}>Delete</Text>
             </TouchableOpacity>
           ) : null}
         </View>
