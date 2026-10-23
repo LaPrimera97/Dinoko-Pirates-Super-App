@@ -73,21 +73,24 @@ export default function PostMenuButton({
 
   const handleDelete = () => {
     setOpen(false);
-    confirmAction({
-      title: 'Delete this post?',
-      message: 'This permanently removes the post and its media.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    }).then(async (ok) => {
-      if (!ok) return;
-      try {
-        await deletePost(token as string, postId);
-        showToast('success', 'Post deleted.');
-        onDeleted?.(postId);
-      } catch (e) {
-        showToast('error', friendlyError(e, 'Could not delete the post. Please try again.'));
-      }
-    });
+    beforeReport?.();
+    setTimeout(() => {
+      confirmAction({
+        title: 'Delete this post?',
+        message: 'This permanently removes the post and its media.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          await deletePost(token as string, postId);
+          showToast('success', 'Post deleted.');
+          onDeleted?.(postId);
+        } catch (e) {
+          showToast('error', friendlyError(e, 'Could not delete the post. Please try again.'));
+        }
+      });
+    }, beforeReport ? 350 : 0);
   };
 
   return (

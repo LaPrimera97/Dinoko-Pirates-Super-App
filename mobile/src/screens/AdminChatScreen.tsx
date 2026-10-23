@@ -30,6 +30,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AttachSheet from '../components/AttachSheet';
 import MediaPreview from '../components/MediaPreview';
 import MessageActions from '../components/MessageActions';
+import ChatHeaderMenu from '../components/ChatHeaderMenu';
 import { REACTION_EMOJIS } from '../api/comments';
 import { deleteMessage, clearChat, reactToMessage } from '../api/messages';
 import { useNavigation } from '@react-navigation/native';
@@ -219,6 +220,7 @@ export default function AdminChatScreen() {
   usePolling(refreshQuietly, 4000, !isLoading && !isSending);
 
   const navigation = useNavigation();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const confirmDelete = async (message: Message) => {
     const ok = await confirmAction({
@@ -256,8 +258,13 @@ export default function AdminChatScreen() {
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <TouchableOpacity onPress={confirmClear} hitSlop={12} style={{ marginRight: 4 }}>
-          <Ionicons name="trash-outline" size={24} color="#ffffff" />
+        <TouchableOpacity
+          onPress={() => setMenuOpen((o) => !o)}
+          hitSlop={12}
+          style={{ marginRight: 4 }}
+          accessibilityLabel="More options"
+        >
+          <Ionicons name="ellipsis-vertical" size={22} color="#ffffff" />
         </TouchableOpacity>
       ),
     });
@@ -547,6 +554,14 @@ export default function AdminChatScreen() {
           { key: 'gallery', label: 'Gallery', icon: 'images', color: '#C13FB5', onPress: pickImage },
           { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
         ]}
+      />
+      <ChatHeaderMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onClearChat={() => {
+          setMenuOpen(false);
+          confirmClear();
+        }}
       />
       <MessageActions
         visible={actionsFor !== null}

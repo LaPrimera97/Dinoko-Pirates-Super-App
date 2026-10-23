@@ -31,7 +31,7 @@ import {
   Comment,
 } from '../api/comments';
 import { reportComment } from '../api/reports';
-import { deletePost } from '../api/admin';
+
 import { ApiError } from '../api/client';
 import ExpandableText from '../components/ExpandableText';
 import PostVideo from '../components/PostVideo';
@@ -146,23 +146,7 @@ export default function PostDetailScreen() {
     });
   };
 
-  const handleDeletePost = () => {
-    if (!token || !post) return;
-    confirmAction({
-      title: 'Delete this post?',
-      message: 'The post, its comments, reactions and media are removed for good. This cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    }).then(async (ok) => {
-      if (!ok) return;
-      try {
-        await deletePost(token, post.id);
-        navigation.goBack();
-      } catch (e) {
-        showToast('error', friendlyError(e, 'Could not delete this post.'));
-      }
-    });
-  };
+  
 
   const handleReactToPost = async (emoji: string) => {
     if (!token || !post) return;
@@ -238,9 +222,22 @@ export default function PostDetailScreen() {
               </View>
             )}
             {post?.media_url && post.media_type === 'video' ? (
-              <PostVideo uri={post.media_url} posterUri={post.thumbnail_url} autoPlay style={styles.media} postId={post.id} caption={post.caption} />
+              <PostVideo
+                uri={post.media_url}
+                posterUri={post.thumbnail_url}
+                autoPlay
+                style={styles.media}
+                postId={post.id}
+                caption={post.caption}
+                onDeleted={role === 'admin' ? () => navigation.goBack() : undefined}
+              />
             ) : post?.media_urls && post.media_urls.length > 1 ? (
-              <PhotoCarousel urls={post.media_urls} postId={post.id} caption={post.caption} />
+              <PhotoCarousel
+                urls={post.media_urls}
+                postId={post.id}
+                caption={post.caption}
+                onDeleted={role === 'admin' ? () => navigation.goBack() : undefined}
+              />
             ) : post?.media_url ? (
               <SinglePhoto uri={post.media_url} style={styles.media} postId={post.id} caption={post.caption} />
             ) : null}
@@ -265,11 +262,7 @@ export default function PostDetailScreen() {
                 <Text style={styles.actionCount}>{total}</Text>
               </View>
               <View style={{ flex: 1 }} />
-              {role === 'admin' ? (
-                <TouchableOpacity onPress={handleDeletePost} hitSlop={8} accessibilityLabel="Delete post">
-                  <Ionicons name="trash-outline" size={22} color={colors.danger} />
-                </TouchableOpacity>
-              ) : null}
+              
             </View>
 
             {postPickerOpen && (

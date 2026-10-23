@@ -46,12 +46,14 @@ export function PhotoViewer({
   onClose,
   postId,
   caption,
+  onDeleted,
 }: {
   urls: string[];
   startIndex: number;
   onClose: () => void;
   postId?: string;
   caption?: string | null;
+  onDeleted?: (postId: string) => void;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -97,6 +99,7 @@ export function PhotoViewer({
               bottom={insets.bottom + 14}
               right={14}
               beforeReport={onClose}
+              onDeleted={onDeleted}
             />
           ) : (
             <PostMenuButton
@@ -105,6 +108,7 @@ export function PhotoViewer({
               top={insets.top + 10}
               right={14}
               beforeReport={onClose}
+              onDeleted={onDeleted}
             />
           )
         ) : null}
@@ -146,11 +150,13 @@ export default function PhotoCarousel({
   onPressPhoto,
   postId,
   caption,
+  onDeleted,
 }: {
   urls: string[];
   onPressPhoto?: (index: number) => void;
   postId?: string;
   caption?: string | null;
+  onDeleted?: (postId: string) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(windowWidth);
@@ -208,6 +214,7 @@ export default function PhotoCarousel({
           startIndex={viewerIndex}
           postId={postId}
           caption={caption}
+          onDeleted={onDeleted}
           onClose={() => setViewerIndex(null)}
         />
       )}

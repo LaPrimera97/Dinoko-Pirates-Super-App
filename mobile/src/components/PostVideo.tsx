@@ -14,12 +14,14 @@ function FullScreenVideo({
   postId,
   caption,
   onClose,
+  onDeleted,
 }: {
   uri: string;
   startAt: number;
   postId: string;
   caption?: string | null;
   onClose: () => void;
+  onDeleted?: (postId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(uri, (p) => {
@@ -45,7 +47,14 @@ function FullScreenVideo({
         >
           <Ionicons name="close" size={26} color="#ffffff" />
         </TouchableOpacity>
-        <PostMenuButton postId={postId} caption={caption} top={insets.top + 10} right={14} beforeReport={onClose} />
+        <PostMenuButton
+          postId={postId}
+          caption={caption}
+          top={insets.top + 10}
+          right={14}
+          beforeReport={onClose}
+          onDeleted={onDeleted}
+        />
       </View>
     </Modal>
   );
@@ -56,11 +65,13 @@ function ActivePlayer({
   style,
   postId,
   caption,
+  onDeleted,
 }: {
   uri: string;
   style?: StyleProp<ViewStyle>;
   postId?: string;
   caption?: string | null;
+  onDeleted?: (postId: string) => void;
 }) {
   const [full, setFull] = useState(false);
   const [startAt, setStartAt] = useState(0);
@@ -101,7 +112,14 @@ function ActivePlayer({
         <Ionicons name="expand-outline" size={18} color="#ffffff" />
       </TouchableOpacity>
       {full ? (
-        <FullScreenVideo uri={uri} startAt={startAt} postId={postId} caption={caption} onClose={() => setFull(false)} />
+        <FullScreenVideo
+          uri={uri}
+          startAt={startAt}
+          postId={postId}
+          caption={caption}
+          onClose={() => setFull(false)}
+          onDeleted={onDeleted}
+        />
       ) : null}
     </View>
   );
@@ -115,6 +133,7 @@ export default function PostVideo({
   onBeforePlay,
   postId,
   caption,
+  onDeleted,
 }: {
   uri: string;
   posterUri?: string | null;
@@ -123,6 +142,7 @@ export default function PostVideo({
   onBeforePlay?: () => boolean;
   postId?: string;
   caption?: string | null;
+  onDeleted?: (postId: string) => void;
 }) {
   const [active, setActive] = useState(autoPlay);
 
@@ -142,7 +162,7 @@ export default function PostVideo({
     );
   }
 
-  return <ActivePlayer uri={uri} style={style} postId={postId} caption={caption} />;
+  return <ActivePlayer uri={uri} style={style} postId={postId} caption={caption} onDeleted={onDeleted} />;
 }
 
 const styles = StyleSheet.create({
