@@ -33,11 +33,13 @@ export async function getPosts(
   sort: FeedSort = 'recent',
   search?: string,
   token?: string | null,
-  reelsOnly = false
+  reelsOnly = false,
+  excludeReels = false
 ): Promise<Paginated<Post>> {
   const params = new URLSearchParams({ sort });
   if (search) params.set('search', search);
   if (reelsOnly) params.set('reels_only', 'true');
+  if (excludeReels) params.set('exclude_reels', 'true');
   return apiFetch<Paginated<Post>>(`/posts?${params.toString()}`, { token });
 }
 

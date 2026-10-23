@@ -206,7 +206,7 @@ export default function HomeScreen() {
     setError(null);
     try {
       const reelsOnly = FILTERS.find((f) => f.label === activeFilter)?.reelsOnly ?? false;
-      const data = await getPosts(sort, undefined, token, reelsOnly);
+      const data = await getPosts(sort, undefined, token, reelsOnly, !reelsOnly);
       const firstUrls = data.items
         .slice(0, 3)
         .filter((p) => p.media_type !== 'video')

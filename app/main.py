@@ -376,7 +376,7 @@ def _serialize_post(post: Post, liked_post_ids) -> PostOut:
         caption=post.caption,
         media_url=post.media_url,
         media_type=post.media_type or "image",
-        is_reel=bool(post.is_reel),
+        is_reel=bool(post.is_reel) or post.media_type == "video",
         thumbnail_url=post.thumbnail_url,
         media_urls=post.media_urls,
         like_count=post.like_count,
@@ -423,7 +423,7 @@ def create_post(
         caption=caption,
         media_url=media_url,
         media_type="video" if is_video else "image",
-        is_reel=is_reel,
+        is_reel=is_video,
     )
     db.add(post)
     db.commit()
@@ -462,13 +462,16 @@ def list_posts(
     sort: str = Query("recent", pattern="^(recent|top)$"),
     search: Optional[str] = Query(None, max_length=200),
     reels_only: bool = Query(False),
+    exclude_reels: bool = Query(False),
     db: Session = Depends(get_db),
     auth=Depends(optional_auth),
 ):
     query = db.query(Post)
 
     if reels_only:
-        query = query.filter(Post.is_reel.is_(True))
+        query = query.filter(Post.is_reel.is_(True) | (Post.media_type == "video"))
+    elif exclude_reels:
+        query = query.filter(Post.is_reel.is_(False), Post.media_type != "video")
 
     if search:
         query = query.filter(Post.caption.ilike(f"%{search.strip()}%"))

@@ -47,7 +47,7 @@ def test_caption_over_2000_characters_rejected(client, db, admin, storage):
 def test_admin_creates_video_post(client, db, admin, storage):
     body = new_post(client, admin, file=MP4).json()
     assert body["media_type"] == "video"
-    assert body["is_reel"] is False
+    assert body["is_reel"] is True
     assert body["media_urls"] == []
 
 
