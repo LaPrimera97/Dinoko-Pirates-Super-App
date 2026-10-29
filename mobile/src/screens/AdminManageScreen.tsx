@@ -11,11 +11,12 @@ import { useBrand } from '../context/BrandContext';
 import { getStatuses, Status } from '../api/statuses';
 import { colors } from '../theme';
 
-type Target = 'AdminBrand' | 'AdminEvents' | 'AdminReports' | 'AdminSettings';
+type Target = 'AdminBrand' | 'AdminEvents' | 'AdminAssistant' | 'AdminReports' | 'AdminSettings';
 
 const ROWS: { label: string; icon: keyof typeof Ionicons.glyphMap; target: Target }[] = [
   { label: 'Brand Profile', icon: 'person-circle-outline', target: 'AdminBrand' },
   { label: 'Events', icon: 'calendar-outline', target: 'AdminEvents' },
+  { label: 'Event Assistant', icon: 'sparkles-outline', target: 'AdminAssistant' },
   { label: 'Reports', icon: 'flag-outline', target: 'AdminReports' },
   { label: 'Settings', icon: 'settings-outline', target: 'AdminSettings' },
 ];
