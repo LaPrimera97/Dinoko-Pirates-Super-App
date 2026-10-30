@@ -1907,6 +1907,7 @@ def delete_event(
 
 
 import json as _json
+import time as _time
 from datetime import timedelta as _timedelta
 
 
@@ -1960,6 +1961,7 @@ def _llm_event_draft(text: str) -> AgentEventDraftOut:
     model = os.environ.get("OPENROUTER_MODEL")
     if not api_key or not model:
         raise HTTPException(status_code=503, detail="The event assistant is not set up yet.")
+    rate_limited = False
     for _ in range(2):
         try:
             response = httpx.post(
@@ -1980,6 +1982,13 @@ def _llm_event_draft(text: str) -> AgentEventDraftOut:
             data = _extract_json_object(content)
             announcement = str(data.pop("announcement", "") or "").strip()
             draft = EventIn(**data)
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            logging.warning("Event draft attempt failed: HTTP %s %s", status, exc.response.text[:200])
+            if status == 429:
+                rate_limited = True
+                _time.sleep(2)
+            continue
         except Exception as exc:
             logging.warning("Event draft attempt failed: %s", type(exc).__name__)
             continue
@@ -1988,6 +1997,11 @@ def _llm_event_draft(text: str) -> AgentEventDraftOut:
         if not announcement:
             announcement = "New event: " + draft.title.strip()
         return AgentEventDraftOut(event=draft, announcement=announcement[:150])
+    if rate_limited:
+        raise HTTPException(
+            status_code=503,
+            detail="The assistant is busy right now. Wait a minute and try again.",
+        )
     raise HTTPException(
         status_code=422,
         detail="I could not work out the event from that. Include what it is and the day or date, then try again.",
