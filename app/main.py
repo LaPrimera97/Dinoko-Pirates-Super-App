@@ -18,7 +18,7 @@ import httpx
 
 from app.database import get_db
 from app.share_page import render_share_page
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, Product, ProductVariant, ShippingRate, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
 from app.auth import require_auth, require_admin, optional_auth
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -2058,6 +2058,334 @@ def agent_event_confirm(
     db.refresh(event)
     _broadcast_push(db, "New event", body.announcement.strip())
     return event
+
+
+# ---------- Merch ----------
+
+class VariantIn(BaseModel):
+    label: str = Field(min_length=1, max_length=40)
+    stock: int = Field(default=0, ge=0, le=100000)
+
+
+class ProductIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    price_cents: int = Field(ge=0, le=10000000)
+    image_url: Optional[str] = Field(default=None, max_length=500)
+    variants: List[VariantIn] = Field(min_length=1, max_length=20)
+
+
+class ProductUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=1000)
+    price_cents: Optional[int] = Field(default=None, ge=0, le=10000000)
+    image_url: Optional[str] = Field(default=None, max_length=500)
+    is_active: Optional[bool] = None
+
+
+class VariantUpdate(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=40)
+    stock: Optional[int] = Field(default=None, ge=0, le=100000)
+
+
+class AdminVariantOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    stock: int
+
+    class Config:
+        from_attributes = True
+
+
+class AdminProductOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    price_cents: int
+    image_url: Optional[str] = None
+    is_active: bool
+    variants: List[AdminVariantOut]
+
+    class Config:
+        from_attributes = True
+
+
+class PublicVariantOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    in_stock: bool
+
+
+class PublicProductOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    price_cents: int
+    image_url: Optional[str] = None
+    variants: List[PublicVariantOut]
+
+
+class ShippingRateIn(BaseModel):
+    method: str = Field(pattern="^(paxi|postnet)$")
+    label: str = Field(min_length=1, max_length=60)
+    price_cents: int = Field(ge=0, le=1000000)
+
+
+class ShippingRateUpdate(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=60)
+    price_cents: Optional[int] = Field(default=None, ge=0, le=1000000)
+    is_active: Optional[bool] = None
+
+
+class ShippingRateOut(BaseModel):
+    id: uuid.UUID
+    method: str
+    label: str
+    price_cents: int
+    is_active: bool
+
+    class Config:
+        from_attributes = True
+
+
+def _merch_clean_text(value: Optional[str]) -> Optional[str]:
+    return (value or "").strip() or None
+
+
+def _public_product(product: Product) -> PublicProductOut:
+    return PublicProductOut(
+        id=product.id,
+        name=product.name,
+        description=product.description,
+        price_cents=product.price_cents,
+        image_url=product.image_url,
+        variants=[
+            PublicVariantOut(id=v.id, label=v.label, in_stock=v.stock > 0)
+            for v in product.variants
+        ],
+    )
+
+
+def _get_product_or_404(db: Session, product_id: uuid.UUID) -> Product:
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+@app.get("/merch/products", response_model=List[PublicProductOut])
+def list_merch_products(db: Session = Depends(get_db)):
+    products = (
+        db.query(Product)
+        .filter(Product.is_active.is_(True))
+        .order_by(Product.created_at.asc(), Product.name.asc())
+        .all()
+    )
+    return [_public_product(p) for p in products]
+
+
+@app.get("/merch/shipping-rates", response_model=List[ShippingRateOut])
+def list_merch_shipping_rates(db: Session = Depends(get_db)):
+    return (
+        db.query(ShippingRate)
+        .filter(ShippingRate.is_active.is_(True))
+        .order_by(ShippingRate.method.asc(), ShippingRate.price_cents.asc())
+        .all()
+    )
+
+
+@app.get("/admin/merch/products", response_model=List[AdminProductOut])
+def admin_list_merch_products(
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    return db.query(Product).order_by(Product.created_at.asc(), Product.name.asc()).all()
+
+
+@app.post("/admin/merch/products", response_model=AdminProductOut, status_code=201)
+def admin_create_merch_product(
+    body: ProductIn,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name cannot be blank.")
+    labels = [v.label.strip() for v in body.variants]
+    if any(not label for label in labels):
+        raise HTTPException(status_code=400, detail="Size labels cannot be blank.")
+    if len({label.lower() for label in labels}) != len(labels):
+        raise HTTPException(status_code=400, detail="Size labels must all be different.")
+    product = Product(
+        name=name,
+        description=_merch_clean_text(body.description),
+        price_cents=body.price_cents,
+        image_url=_merch_clean_text(body.image_url),
+    )
+    for index, (label, variant) in enumerate(zip(labels, body.variants), start=1):
+        product.variants.append(ProductVariant(label=label, stock=variant.stock, position=index))
+    db.add(product)
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+@app.patch("/admin/merch/products/{product_id}", response_model=AdminProductOut)
+def admin_update_merch_product(
+    product_id: uuid.UUID,
+    body: ProductUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    product = _get_product_or_404(db, product_id)
+    provided = body.model_fields_set
+    if "name" in provided:
+        name = (body.name or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Name cannot be blank.")
+        product.name = name
+    if "description" in provided:
+        product.description = _merch_clean_text(body.description)
+    if "price_cents" in provided:
+        if body.price_cents is None:
+            raise HTTPException(status_code=400, detail="Price cannot be empty.")
+        product.price_cents = body.price_cents
+    if "image_url" in provided:
+        product.image_url = _merch_clean_text(body.image_url)
+    if "is_active" in provided:
+        if body.is_active is None:
+            raise HTTPException(status_code=400, detail="Active flag cannot be empty.")
+        product.is_active = body.is_active
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+@app.post("/admin/merch/products/{product_id}/variants", response_model=AdminProductOut, status_code=201)
+def admin_add_merch_variant(
+    product_id: uuid.UUID,
+    body: VariantIn,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    product = _get_product_or_404(db, product_id)
+    label = body.label.strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="Size label cannot be blank.")
+    if any(v.label.lower() == label.lower() for v in product.variants):
+        raise HTTPException(status_code=400, detail="That size already exists.")
+    position = max([v.position for v in product.variants] or [0]) + 1
+    product.variants.append(ProductVariant(label=label, stock=body.stock, position=position))
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+@app.patch("/admin/merch/variants/{variant_id}", response_model=AdminVariantOut)
+def admin_update_merch_variant(
+    variant_id: uuid.UUID,
+    body: VariantUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    variant = db.query(ProductVariant).filter(ProductVariant.id == variant_id).first()
+    if not variant:
+        raise HTTPException(status_code=404, detail="Size not found")
+    provided = body.model_fields_set
+    if "label" in provided:
+        label = (body.label or "").strip()
+        if not label:
+            raise HTTPException(status_code=400, detail="Size label cannot be blank.")
+        clash = (
+            db.query(ProductVariant)
+            .filter(
+                ProductVariant.product_id == variant.product_id,
+                ProductVariant.id != variant.id,
+                func.lower(ProductVariant.label) == label.lower(),
+            )
+            .first()
+        )
+        if clash:
+            raise HTTPException(status_code=400, detail="That size already exists.")
+        variant.label = label
+    if "stock" in provided:
+        if body.stock is None:
+            raise HTTPException(status_code=400, detail="Stock cannot be empty.")
+        variant.stock = body.stock
+    db.commit()
+    db.refresh(variant)
+    return variant
+
+
+@app.get("/admin/merch/shipping-rates", response_model=List[ShippingRateOut])
+def admin_list_shipping_rates(
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    return db.query(ShippingRate).order_by(ShippingRate.method.asc(), ShippingRate.price_cents.asc()).all()
+
+
+@app.post("/admin/merch/shipping-rates", response_model=ShippingRateOut, status_code=201)
+def admin_create_shipping_rate(
+    body: ShippingRateIn,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    label = body.label.strip()
+    if not label:
+        raise HTTPException(status_code=400, detail="Label cannot be blank.")
+    clash = (
+        db.query(ShippingRate)
+        .filter(ShippingRate.method == body.method, func.lower(ShippingRate.label) == label.lower())
+        .first()
+    )
+    if clash:
+        raise HTTPException(status_code=400, detail="That delivery option already exists.")
+    rate = ShippingRate(method=body.method, label=label, price_cents=body.price_cents)
+    db.add(rate)
+    db.commit()
+    db.refresh(rate)
+    return rate
+
+
+@app.patch("/admin/merch/shipping-rates/{rate_id}", response_model=ShippingRateOut)
+def admin_update_shipping_rate(
+    rate_id: uuid.UUID,
+    body: ShippingRateUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    rate = db.query(ShippingRate).filter(ShippingRate.id == rate_id).first()
+    if not rate:
+        raise HTTPException(status_code=404, detail="Delivery option not found")
+    provided = body.model_fields_set
+    if "label" in provided:
+        label = (body.label or "").strip()
+        if not label:
+            raise HTTPException(status_code=400, detail="Label cannot be blank.")
+        clash = (
+            db.query(ShippingRate)
+            .filter(
+                ShippingRate.method == rate.method,
+                ShippingRate.id != rate.id,
+                func.lower(ShippingRate.label) == label.lower(),
+            )
+            .first()
+        )
+        if clash:
+            raise HTTPException(status_code=400, detail="That delivery option already exists.")
+        rate.label = label
+    if "price_cents" in provided:
+        if body.price_cents is None:
+            raise HTTPException(status_code=400, detail="Price cannot be empty.")
+        rate.price_cents = body.price_cents
+    if "is_active" in provided:
+        if body.is_active is None:
+            raise HTTPException(status_code=400, detail="Active flag cannot be empty.")
+        rate.is_active = body.is_active
+    db.commit()
+    db.refresh(rate)
+    return rate
 
 
 @app.get("/admin/me")

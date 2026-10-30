@@ -259,3 +259,58 @@ class MessageImage(Base):
     url = Column(String, nullable=False)
     position = Column(Integer, nullable=False, default=1)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+
+class Product(Base):
+    __tablename__ = "products"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    price_cents = Column(Integer, nullable=False)
+    image_url = Column(String, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    variants = relationship(
+        "ProductVariant",
+        back_populates="product",
+        cascade="all, delete-orphan",
+        order_by="ProductVariant.position",
+    )
+
+    __table_args__ = (
+        CheckConstraint("price_cents >= 0", name="ck_product_price_nonneg"),
+    )
+
+
+class ProductVariant(Base):
+    __tablename__ = "product_variants"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    product_id = Column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    label = Column(String, nullable=False)
+    stock = Column(Integer, nullable=False, default=0)
+    position = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    product = relationship("Product", back_populates="variants")
+
+    __table_args__ = (
+        UniqueConstraint("product_id", "label", name="uq_variant_product_label"),
+        CheckConstraint("stock >= 0", name="ck_variant_stock_nonneg"),
+    )
+
+
+class ShippingRate(Base):
+    __tablename__ = "shipping_rates"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    method = Column(String, nullable=False)
+    label = Column(String, nullable=False)
+    price_cents = Column(Integer, nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("method", "label", name="uq_shipping_method_label"),
+        CheckConstraint("price_cents >= 0", name="ck_shipping_price_nonneg"),
+    )
