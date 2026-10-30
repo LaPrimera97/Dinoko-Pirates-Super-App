@@ -1958,11 +1958,11 @@ def _extract_json_object(text: str) -> dict:
 
 def _llm_event_draft(text: str) -> AgentEventDraftOut:
     api_key = os.environ.get("OPENROUTER_API_KEY")
-    model = os.environ.get("OPENROUTER_MODEL")
-    if not api_key or not model:
+    models = [m.strip() for m in (os.environ.get("OPENROUTER_MODEL") or "").split(",") if m.strip()]
+    if not api_key or not models:
         raise HTTPException(status_code=503, detail="The event assistant is not set up yet.")
     rate_limited = False
-    for _ in range(2):
+    for model in (models if len(models) > 1 else models * 2)[:4]:
         try:
             response = httpx.post(
                 "https://openrouter.ai/api/v1/chat/completions",

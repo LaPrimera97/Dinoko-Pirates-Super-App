@@ -171,3 +171,29 @@ def test_draft_reports_busy_when_model_is_rate_limited(client, db, admin, monkey
     assert response.status_code == 503
     assert "busy" in response.json()["detail"]
     assert db.query(Event).count() == 0
+
+
+def test_draft_falls_back_to_next_model(client, db, admin, monkeypatch):
+    import httpx
+
+    seen = []
+
+    def fake_post(url, **kwargs):
+        model = kwargs["json"]["model"]
+        seen.append(model)
+        if model == "busy/model:free":
+            return httpx.Response(429, request=httpx.Request("POST", url), text="rate limited")
+        return FakeResponse(json.dumps(GOOD_DRAFT))
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "busy/model:free, good/model:free")
+    response = client.post(
+        "/admin/agent/event-draft",
+        json={"request": "Home game on Saturday"},
+        headers=auth(admin.auth_uid),
+    )
+    assert response.status_code == 200
+    assert seen == ["busy/model:free", "good/model:free"]
+    assert db.query(Event).count() == 0
