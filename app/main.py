@@ -18,8 +18,10 @@ import httpx
 
 from app.database import get_db
 from app.share_page import render_share_page
-from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, Product, ProductVariant, ShippingRate, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
+from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, Product, ProductVariant, ShippingRate, Order, OrderItem, PaymentEvent, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
 from app.auth import require_auth, require_admin, optional_auth
+from app import orders as order_service
+from app import payments
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -2386,6 +2388,323 @@ def admin_update_shipping_rate(
     db.commit()
     db.refresh(rate)
     return rate
+
+
+# ---------- Merch orders ----------
+
+class MerchOrderLineIn(BaseModel):
+    variant_id: uuid.UUID
+    quantity: int = Field(ge=1, le=10)
+
+
+class MerchOrderIn(BaseModel):
+    items: List[MerchOrderLineIn] = Field(min_length=1, max_length=20)
+    shipping_rate_id: uuid.UUID
+    recipient_name: str = Field(min_length=1, max_length=80)
+    recipient_phone: str = Field(min_length=1, max_length=20)
+    delivery_area: str = Field(min_length=1, max_length=120)
+    collection_point: str = Field(min_length=1, max_length=160)
+
+
+class MerchOrderItemOut(BaseModel):
+    product_name: str
+    variant_label: str
+    unit_price_cents: int
+    quantity: int
+
+
+class MerchOrderOut(BaseModel):
+    id: uuid.UUID
+    reference: str
+    short_ref: str
+    status: str
+    subtotal_cents: int
+    shipping_cents: int
+    total_cents: int
+    delivery_method: str
+    shipping_label: str
+    recipient_name: str
+    recipient_phone: str
+    delivery_area: str
+    collection_point: str
+    tracking_number: Optional[str] = None
+    created_at: datetime
+    paid_at: Optional[datetime] = None
+    items: List[MerchOrderItemOut]
+    customer_username: Optional[str] = None
+
+
+class MerchOrderCreatedOut(BaseModel):
+    order: MerchOrderOut
+    payment_url: str
+
+
+class MerchOrderStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(packed|shipped|delivered)$")
+    tracking_number: Optional[str] = Field(default=None, max_length=60)
+
+
+def _merch_public_base_url() -> str:
+    return (os.environ.get("PUBLIC_BASE_URL") or "https://dinoko-pirates-super-app.onrender.com").rstrip("/")
+
+
+def _merch_order_out(order: Order, include_customer: bool = False) -> MerchOrderOut:
+    return MerchOrderOut(
+        id=order.id,
+        reference=order.reference,
+        short_ref=order_service.short_ref(order),
+        status=order.status,
+        subtotal_cents=order.subtotal_cents,
+        shipping_cents=order.shipping_cents,
+        total_cents=order.total_cents,
+        delivery_method=order.delivery_method,
+        shipping_label=order.shipping_label,
+        recipient_name=order.recipient_name,
+        recipient_phone=order.recipient_phone,
+        delivery_area=order.delivery_area,
+        collection_point=order.collection_point,
+        tracking_number=order.tracking_number,
+        created_at=order.created_at,
+        paid_at=order.paid_at,
+        items=[
+            MerchOrderItemOut(
+                product_name=item.product_name,
+                variant_label=item.variant_label,
+                unit_price_cents=item.unit_price_cents,
+                quantity=item.quantity,
+            )
+            for item in order.items
+        ],
+        customer_username=order.user.username if include_customer and order.user else None,
+    )
+
+
+def _merch_own_order_or_404(db: Session, order_id: uuid.UUID, user: User) -> Order:
+    order = db.query(Order).filter(Order.id == order_id, Order.user_id == user.id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
+def _merch_any_order_or_404(db: Session, order_id: uuid.UUID) -> Order:
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
+def _merch_notify(db: Session, order: Order, text: str):
+    _send_push_notification(db, order.user_id, "Order update", text)
+
+
+@app.post("/merch/orders", response_model=MerchOrderCreatedOut, status_code=201)
+@limiter.limit("20/hour")
+def create_merch_order(
+    request: Request,
+    body: MerchOrderIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    if not payments.is_configured():
+        raise HTTPException(status_code=503, detail="Ordering is not available yet.")
+    order = order_service.build_order(
+        db,
+        current_user,
+        [(line.variant_id, line.quantity) for line in body.items],
+        body.shipping_rate_id,
+        body.recipient_name,
+        body.recipient_phone,
+        body.delivery_area,
+        body.collection_point,
+    )
+    try:
+        started = payments.initialize_transaction(
+            email=current_user.email,
+            amount_cents=order.total_cents,
+            reference=order.reference,
+            callback_url=_merch_public_base_url() + "/merch/paid",
+        )
+    except payments.PaymentError:
+        order_service.release_order_stock(db, order)
+        order.status = order_service.CANCELLED
+        db.commit()
+        raise HTTPException(status_code=502, detail="Could not start the payment. Please try again.")
+    db.refresh(order)
+    return MerchOrderCreatedOut(order=_merch_order_out(order), payment_url=started["authorization_url"])
+
+
+@app.get("/merch/orders", response_model=List[MerchOrderOut])
+def list_my_merch_orders(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    orders = (
+        db.query(Order)
+        .filter(Order.user_id == current_user.id)
+        .order_by(Order.created_at.desc())
+        .all()
+    )
+    return [_merch_order_out(o) for o in orders]
+
+
+@app.get("/merch/orders/{order_id}", response_model=MerchOrderOut)
+def get_my_merch_order(
+    order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    return _merch_order_out(_merch_own_order_or_404(db, order_id, current_user))
+
+
+@app.post("/merch/orders/{order_id}/verify-payment", response_model=MerchOrderOut)
+@limiter.limit("60/hour")
+def verify_my_merch_payment(
+    request: Request,
+    order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    order = _merch_own_order_or_404(db, order_id, current_user)
+    if order.status not in (order_service.PENDING, order_service.EXPIRED, order_service.CANCELLED):
+        return _merch_order_out(order)
+    try:
+        data = payments.verify_transaction(order.reference)
+    except payments.PaymentsNotConfigured:
+        raise HTTPException(status_code=503, detail="Ordering is not available yet.")
+    except payments.PaymentError:
+        raise HTTPException(status_code=502, detail="We could not confirm the payment yet. Please try again.")
+    if data.get("status") == "success":
+        order_service.mark_order_paid(db, order, data.get("amount"), data.get("currency"))
+        db.refresh(order)
+    return _merch_order_out(order)
+
+
+@app.get("/merch/paid", response_class=HTMLResponse)
+def merch_paid_page():
+    return HTMLResponse(
+        """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Payment</title></head><body style="margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#000;color:#d1d5db;font-family:sans-serif;text-align:center;padding:24px"><div><h2>Thank you</h2><p>If your payment went through, you can close this window and go back to the app.</p></div></body></html>"""
+    )
+
+
+def _process_paystack_event(db: Session, raw_body: bytes) -> None:
+    import hashlib
+    import json
+
+    try:
+        payload = json.loads(raw_body)
+    except ValueError:
+        return
+    if not isinstance(payload, dict):
+        return
+    event = str(payload.get("event") or "")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    event_key = event + ":" + hashlib.sha256(raw_body).hexdigest()
+    try:
+        db.add(PaymentEvent(event_key=event_key, event_type=event[:60]))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return
+    transaction = data.get("transaction") if isinstance(data.get("transaction"), dict) else {}
+    reference = data.get("reference") or data.get("transaction_reference") or transaction.get("reference")
+    order = db.query(Order).filter(Order.reference == str(reference)).first() if reference else None
+    if order is None:
+        logging.warning("Paystack event %s for an unknown order reference", event)
+        return
+    ref = order_service.short_ref(order)
+    if event == "charge.success":
+        outcome = order_service.mark_order_paid(db, order, data.get("amount"), data.get("currency"))
+        if outcome == order_service.PAID:
+            _merch_notify(db, order, "Payment received for order " + ref + ". We will pack it soon.")
+    elif event == "refund.processed":
+        if order.status in order_service.PAID_OR_LATER and order.status != order_service.REFUNDED:
+            if order.status in (order_service.PAID, order_service.PACKED):
+                order_service.release_order_stock(db, order)
+            order.status = order_service.REFUNDED
+            db.commit()
+            _merch_notify(db, order, "Your refund for order " + ref + " has been processed.")
+    elif event == "refund.failed":
+        if order.status == order_service.REFUND_PENDING:
+            order.status = order_service.REFUND_FAILED
+            db.commit()
+
+
+@app.post("/merch/paystack/webhook")
+async def paystack_webhook(request: Request, db: Session = Depends(get_db)):
+    from starlette.concurrency import run_in_threadpool
+
+    if not payments.is_configured():
+        raise HTTPException(status_code=503, detail="Payments are not set up.")
+    raw_body = await request.body()
+    if not payments.verify_webhook_signature(raw_body, request.headers.get("x-paystack-signature")):
+        raise HTTPException(status_code=401, detail="Invalid signature.")
+    await run_in_threadpool(_process_paystack_event, db, raw_body)
+    return {"received": True}
+
+
+@app.get("/admin/merch/orders", response_model=List[MerchOrderOut])
+def admin_list_merch_orders(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    query = db.query(Order)
+    if status_filter:
+        query = query.filter(Order.status == status_filter)
+    orders = query.order_by(Order.created_at.desc()).limit(200).all()
+    return [_merch_order_out(o, include_customer=True) for o in orders]
+
+
+@app.patch("/admin/merch/orders/{order_id}", response_model=MerchOrderOut)
+def admin_update_merch_order(
+    order_id: uuid.UUID,
+    body: MerchOrderStatusUpdate,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    order = _merch_any_order_or_404(db, order_id)
+    flow = order_service.FULFILMENT_FLOW
+    if order.status not in flow:
+        raise HTTPException(status_code=400, detail="This order cannot be updated in its current state.")
+    if flow.index(body.status) <= flow.index(order.status):
+        raise HTTPException(status_code=400, detail="That step has already been done.")
+    if "tracking_number" in body.model_fields_set:
+        order.tracking_number = (body.tracking_number or "").strip() or None
+    order.status = body.status
+    db.commit()
+    db.refresh(order)
+    ref = order_service.short_ref(order)
+    if body.status == order_service.SHIPPED:
+        _merch_notify(db, order, "Your order " + ref + " has been shipped.")
+    elif body.status == order_service.DELIVERED:
+        _merch_notify(db, order, "Your order " + ref + " was delivered.")
+    return _merch_order_out(order, include_customer=True)
+
+
+@app.post("/admin/merch/orders/{order_id}/refund", response_model=MerchOrderOut)
+def admin_refund_merch_order(
+    order_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    order = _merch_any_order_or_404(db, order_id)
+    if order.status not in order_service.REFUNDABLE:
+        raise HTTPException(status_code=400, detail="This order cannot be refunded.")
+    try:
+        payments.create_refund(order.reference)
+    except payments.PaymentsNotConfigured:
+        raise HTTPException(status_code=503, detail="Payments are not set up.")
+    except payments.PaymentError:
+        raise HTTPException(
+            status_code=502,
+            detail="The payment provider could not start the refund. Try again, or refund it in the Paystack dashboard.",
+        )
+    if order.status in (order_service.PAID, order_service.PACKED):
+        order_service.release_order_stock(db, order)
+    order.status = order_service.REFUND_PENDING
+    db.commit()
+    db.refresh(order)
+    return _merch_order_out(order, include_customer=True)
 
 
 @app.get("/admin/me")

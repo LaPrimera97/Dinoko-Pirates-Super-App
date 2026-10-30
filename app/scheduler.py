@@ -4,10 +4,12 @@ from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from supabase import create_client, Client
 
 from app.database import SessionLocal
 from app.models import Status
+from app.orders import expire_unpaid_orders
 
 logger = logging.getLogger("dinoko.scheduler")
 
@@ -56,6 +58,19 @@ def cleanup_expired_statuses():
         db.close()
 
 
+def cleanup_unpaid_orders():
+    db = SessionLocal()
+    try:
+        count = expire_unpaid_orders(db)
+        if count:
+            logger.info(f"Order cleanup: expired {count} unpaid order(s).")
+    except Exception as e:
+        db.rollback()
+        logger.warning(f"Order cleanup failed ({e}).")
+    finally:
+        db.close()
+
+
 scheduler = BackgroundScheduler()
 
 
@@ -64,6 +79,12 @@ def start_scheduler():
         cleanup_expired_statuses,
         trigger=CronTrigger(minute=0),  # runs every hour, on the hour
         id="cleanup_expired_statuses",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        cleanup_unpaid_orders,
+        trigger=IntervalTrigger(minutes=10),
+        id="cleanup_unpaid_orders",
         replace_existing=True,
     )
     scheduler.start()

@@ -314,3 +314,64 @@ class ShippingRate(Base):
         UniqueConstraint("method", "label", name="uq_shipping_method_label"),
         CheckConstraint("price_cents >= 0", name="ck_shipping_price_nonneg"),
     )
+
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    reference = Column(String, unique=True, nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+    status = Column(String, nullable=False, default="pending_payment", index=True)
+    subtotal_cents = Column(Integer, nullable=False)
+    shipping_cents = Column(Integer, nullable=False)
+    total_cents = Column(Integer, nullable=False)
+    delivery_method = Column(String, nullable=False)
+    shipping_label = Column(String, nullable=False)
+    recipient_name = Column(String, nullable=False)
+    recipient_phone = Column(String, nullable=False)
+    delivery_area = Column(String, nullable=False)
+    collection_point = Column(String, nullable=False)
+    tracking_number = Column(String, nullable=True)
+    stock_reserved = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    paid_at = Column(DateTime, nullable=True)
+
+    user = relationship("User")
+    items = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderItem.created_at",
+    )
+
+    __table_args__ = (
+        CheckConstraint("total_cents >= 0", name="ck_order_total_nonneg"),
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    order_id = Column(UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    variant_id = Column(UUID(as_uuid=True), ForeignKey("product_variants.id"), nullable=False)
+    product_name = Column(String, nullable=False)
+    variant_label = Column(String, nullable=False)
+    unit_price_cents = Column(Integer, nullable=False)
+    quantity = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    order = relationship("Order", back_populates="items")
+
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_order_item_quantity_positive"),
+    )
+
+
+class PaymentEvent(Base):
+    __tablename__ = "payment_events"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_key = Column(String, unique=True, nullable=False, index=True)
+    event_type = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
