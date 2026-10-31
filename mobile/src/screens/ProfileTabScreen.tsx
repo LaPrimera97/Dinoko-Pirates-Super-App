@@ -1,5 +1,6 @@
-﻿import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import AccountActions from '../components/AccountActions';
+import ShopLinks from '../components/ShopLinks';
 import ProfileScreen from './ProfileScreen';
 import { colors } from '../theme';
 
@@ -9,6 +10,7 @@ export default function ProfileTabScreen() {
       <View style={styles.rest}>
         <ProfileScreen />
       </View>
+      <ShopLinks />
       <AccountActions />
     </View>
   );
@@ -16,5 +18,5 @@ export default function ProfileTabScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.surface },
-  rest: { flex: 1 },
+  rest: { flexGrow: 0, flexShrink: 1, paddingBottom: 16 },
 });

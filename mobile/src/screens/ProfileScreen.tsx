@@ -155,12 +155,6 @@ export default function ProfileScreen() {
         <InlineError message={error} style={{ marginHorizontal: 24 }} />
       ) : (
         <>
-          <Text style={styles.username} numberOfLines={1}>
-            {profile?.username}
-          </Text>
-          <Text style={styles.email} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-            {profile?.email}
-          </Text>
           {profile?.created_at ? (
             <View style={styles.joinedChip}>
               <Text style={styles.joined}>

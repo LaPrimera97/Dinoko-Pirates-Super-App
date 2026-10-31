@@ -8,6 +8,7 @@ import type { Post } from '../api/posts';
 import { REACTION_EMOJIS } from '../api/comments';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostMenuButton from './PostMenuButton';
+import { colors } from '../theme';
 
 function ReelPlayer({ uri, paused }: { uri: string; paused: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
@@ -88,7 +89,12 @@ function ReelItem({
       ) : null}
 
       <View pointerEvents="none" style={[styles.info, { bottom: bottomPad }]}>
-        <Text style={styles.author}>{post.admin_username ?? brandName}</Text>
+        <View style={styles.authorRow}>
+          <Text style={styles.author}>{post.admin_username ?? brandName}</Text>
+          {post.admin_verified ? (
+            <Ionicons name="checkmark-circle" size={16} color={colors.accent} style={styles.verifiedBadge} />
+          ) : null}
+        </View>
         {post.caption ? (
           <Text style={styles.caption} numberOfLines={3}>
             {post.caption}
@@ -227,6 +233,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   info: { position: 'absolute', left: 16, right: 84, gap: 6 },
+  authorRow: { flexDirection: 'row', alignItems: 'center' },
+  verifiedBadge: { marginLeft: 5 },
   author: {
     color: '#ffffff',
     fontSize: 16,
