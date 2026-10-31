@@ -2263,6 +2263,47 @@ def admin_update_merch_product(
     return product
 
 
+@app.put("/admin/merch/products/{product_id}/image", response_model=AdminProductOut)
+@limiter.limit("60/hour")
+def admin_set_merch_product_image(
+    request: Request,
+    product_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    product = _get_product_or_404(db, product_id)
+    new_url, _ = _upload_post_image(file)
+    old_url = product.image_url
+    product.image_url = new_url
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        _delete_stored_media(new_url)
+        raise
+    _delete_stored_media(old_url)
+    db.refresh(product)
+    return product
+
+
+@app.delete("/admin/merch/products/{product_id}/image", response_model=AdminProductOut)
+@limiter.limit("60/hour")
+def admin_remove_merch_product_image(
+    request: Request,
+    product_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    product = _get_product_or_404(db, product_id)
+    old_url = product.image_url
+    product.image_url = None
+    db.commit()
+    _delete_stored_media(old_url)
+    db.refresh(product)
+    return product
+
+
 @app.post("/admin/merch/products/{product_id}/variants", response_model=AdminProductOut, status_code=201)
 def admin_add_merch_variant(
     product_id: uuid.UUID,
