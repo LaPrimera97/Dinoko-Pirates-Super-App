@@ -11,12 +11,23 @@ import { useBrand } from '../context/BrandContext';
 import { getStatuses, Status } from '../api/statuses';
 import { colors } from '../theme';
 
-type Target = 'AdminBrand' | 'AdminEvents' | 'AdminAssistant' | 'AdminReports' | 'AdminSettings';
+type Target =
+  | 'AdminBrand'
+  | 'AdminEvents'
+  | 'AdminAssistant'
+  | 'AdminOrders'
+  | 'AdminProducts'
+  | 'AdminShippingRates'
+  | 'AdminReports'
+  | 'AdminSettings';
 
 const ROWS: { label: string; icon: keyof typeof Ionicons.glyphMap; target: Target }[] = [
   { label: 'Brand Profile', icon: 'person-circle-outline', target: 'AdminBrand' },
   { label: 'Events', icon: 'calendar-outline', target: 'AdminEvents' },
   { label: 'Event Assistant', icon: 'sparkles-outline', target: 'AdminAssistant' },
+  { label: 'Shop orders', icon: 'receipt-outline', target: 'AdminOrders' },
+  { label: 'Shop products', icon: 'bag-handle-outline', target: 'AdminProducts' },
+  { label: 'Delivery rates', icon: 'cube-outline', target: 'AdminShippingRates' },
   { label: 'Reports', icon: 'flag-outline', target: 'AdminReports' },
   { label: 'Settings', icon: 'settings-outline', target: 'AdminSettings' },
 ];
