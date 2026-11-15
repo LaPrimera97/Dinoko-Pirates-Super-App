@@ -2754,6 +2754,32 @@ def get_admin_me(auth=Depends(require_admin)):
     return {"id": admin.id, "username": admin.username}
 
 
+@app.get("/admin/users/search")
+def search_admin_users(
+    q: str = "",
+    auth=Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    # Fans with a working account whose username contains the typed text.
+    term = q.strip().lstrip("@")[:50]
+    if not term:
+        return []
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = (
+        db.query(User)
+        .filter(User.auth_uid.isnot(None))
+        .filter(User.username.ilike("%" + escaped + "%", escape="\\"))
+        .limit(50)
+        .all()
+    )
+    lowered = term.lower()
+    rows.sort(key=lambda u: (not u.username.lower().startswith(lowered), u.username.lower()))
+    return [
+        {"user_id": u.id, "username": u.username, "avatar_url": u.avatar_url}
+        for u in rows[:20]
+    ]
+
+
 @app.get("/admin/threads")
 def get_admin_threads(auth=Depends(require_admin), db: Session = Depends(get_db)):
     # One row per fan who has ever messaged the brand, with a preview of
