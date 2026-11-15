@@ -42,7 +42,9 @@ import { MegaphoneIcon } from 'phosphor-react-native/src/icons/Megaphone';
 import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
 import { MinusIcon } from 'phosphor-react-native/src/icons/Minus';
 import { MusicNotesIcon } from 'phosphor-react-native/src/icons/MusicNotes';
-import { PackageIcon } from 'phosphor-react-native/src/icons/Package';
+import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
+import { TruckIcon } from 'phosphor-react-native/src/icons/Truck';
+import { UserCircleIcon } from 'phosphor-react-native/src/icons/UserCircle';
 import { PaperPlaneRightIcon } from 'phosphor-react-native/src/icons/PaperPlaneRight';
 import { PauseIcon } from 'phosphor-react-native/src/icons/Pause';
 import { PencilSimpleIcon } from 'phosphor-react-native/src/icons/PencilSimple';
@@ -73,6 +75,9 @@ const MAP: Record<string, Entry> = {
   grid: { C: SquaresFourIcon },
   calendar: { C: CalendarBlankIcon },
   person: { C: UserIcon },
+  'person-circle': { C: UserCircleIcon },
+  sparkles: { C: SparkleIcon },
+  'paper-plane': { C: PaperPlaneRightIcon },
   people: { C: UsersIcon },
   heart: { C: HeartIcon },
   chatbubble: { C: ChatCircleIcon },
@@ -103,7 +108,7 @@ const MAP: Record<string, Entry> = {
   notifications: { C: BellIcon },
   flag: { C: FlagIcon },
   storefront: { C: StorefrontIcon },
-  cube: { C: PackageIcon },
+  cube: { C: TruckIcon },
   settings: { C: GearIcon },
   megaphone: { C: MegaphoneIcon },
   pricetag: { C: TagIcon },
