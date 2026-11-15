@@ -8,6 +8,7 @@ import ShopScreen from '../screens/ShopScreen';
 import ProductScreen from '../screens/ProductScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import MyOrdersScreen from '../screens/MyOrdersScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 import type { ShopProduct } from '../api/merch';
 
 export type MainStackParamList = {
@@ -18,6 +19,7 @@ export type MainStackParamList = {
   Product: { product: ShopProduct };
   Checkout: { product: ShopProduct; variantId: string; variantLabel: string; quantity: number };
   MyOrders: undefined;
+  Settings: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -61,6 +63,11 @@ export default function MainStack() {
         name="MyOrders"
         component={MyOrdersScreen}
         options={{ headerShown: true, title: 'My orders', ...darkHeader }}
+      />
+      <Stack.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{ headerShown: true, title: 'Settings', ...darkHeader }}
       />
     </Stack.Navigator>
   );
