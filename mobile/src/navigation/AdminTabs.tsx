@@ -1,4 +1,4 @@
-﻿import { StyleSheet, View } from 'react-native';
+﻿import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon as Ionicons } from '../ui/Icon';
 import AnimatedTabIcon from '../components/AnimatedTabIcon';
@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import HomeScreen from '../screens/HomeScreen';
 import AdminCreateScreen from '../screens/AdminCreateScreen';
 import AdminManageScreen from '../screens/AdminManageScreen';
+import AdminMessagesScreen from '../screens/AdminMessagesScreen';
 import { darkHeader } from './headerStyle';
 import { colors } from '../theme';
 
@@ -15,6 +16,7 @@ export type AdminTabsParamList = {
   Top: { filter: string };
   Create: undefined;
   Manage: undefined;
+  Messages: undefined;
 };
 
 const Tab = createBottomTabNavigator<AdminTabsParamList>();
@@ -42,6 +44,7 @@ export default function AdminTabs() {
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
         tabBarIcon: ({ focused, color }) => {
+          if (route.name === 'Messages') return null;
           if (route.name === 'Create') {
             return (
               <View style={[styles.plus, focused && styles.plusActive]}>
@@ -66,6 +69,26 @@ export default function AdminTabs() {
         name="Manage"
         component={AdminManageScreen}
         options={{ headerShown: true, title: 'Manage', ...darkHeader }}
+      />
+      <Tab.Screen
+        name="Messages"
+        component={AdminMessagesScreen}
+        options={({ navigation }) => ({
+          headerShown: true,
+          title: 'Messages',
+          ...darkHeader,
+          tabBarItemStyle: { display: 'none' },
+          headerLeft: () => (
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Feed', { filter: 'Feed' })}
+              hitSlop={12}
+              style={{ marginLeft: 12 }}
+              accessibilityLabel="Back"
+            >
+              <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+            </TouchableOpacity>
+          ),
+        })}
       />
     </Tab.Navigator>
   );

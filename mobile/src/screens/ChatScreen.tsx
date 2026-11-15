@@ -26,6 +26,8 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { isVideoAsset, makeVideoThumb, MAX_CHAT_VIDEO_BYTES, MAX_CHAT_PHOTOS } from '../utils/media';
 import AttachSheet from '../components/AttachSheet';
+import ComposerRow from '../components/ComposerRow';
+import GalleryPicker, { requestGalleryPermission } from '../components/GalleryPicker';
 import MediaPreview from '../components/MediaPreview';
 import MessageActions from '../components/MessageActions';
 import ChatHeaderMenu from '../components/ChatHeaderMenu';
@@ -150,6 +152,7 @@ export default function ChatScreen() {
   const [isSending, setIsSending] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
   const [attachMenuVisible, setAttachMenuVisible] = useState(false);
+  const [galleryVisible, setGalleryVisible] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
   const [pendingExtras, setPendingExtras] = useState<Attachment[]>([]);
 
@@ -340,6 +343,29 @@ export default function ChatScreen() {
     setPreviewVisible(true);
   };
 
+  const openGallery = async () => {
+    try {
+      if (await requestGalleryPermission()) {
+        setGalleryVisible(true);
+        return;
+      }
+    } catch {
+    }
+    setAttachMenuVisible(true);
+  };
+
+  const onGalleryDone = (items: Attachment[]) => {
+    setGalleryVisible(false);
+    setPendingAttachment(items[0]);
+    setPendingExtras(items.slice(1));
+    setTimeout(() => setPreviewVisible(true), 250);
+  };
+
+  const onGalleryDocument = () => {
+    setGalleryVisible(false);
+    setTimeout(() => pickPdf(), 250);
+  };
+
   const pickPdf = async () => {
     setAttachMenuVisible(false);
     try {
@@ -499,48 +525,32 @@ export default function ChatScreen() {
             onSend={sendRecording}
           />
         ) : (
-          <View style={styles.composerRow}>
-            <TouchableOpacity
-              style={styles.attachButton}
-              onPress={() => setAttachMenuVisible(true)}
-            >
-              <Ionicons name="add" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
-            <TextInput
-              style={styles.input}
-              placeholder="Message..."
-              placeholderTextColor={colors.placeholder}
-              value={draft}
-              onChangeText={setDraft}
-              multiline
-            />
-            <TouchableOpacity
-              style={[
-                styles.sendButton,
-                (isSending || (!draft.trim() && !pendingAttachment)) && styles.sendButtonDisabled,
-              ]}
-              onPress={() => handleSend()}
-              disabled={isSending || (!draft.trim() && !pendingAttachment)}
-              accessibilityLabel="Send message"
-            >
-              {isSending ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <Ionicons name="send" size={18} color={colors.white} />
-              )}
-            </TouchableOpacity>
-          </View>
+          <ComposerRow
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Message..."
+            onAttach={openGallery}
+            onSend={() => handleSend()}
+            onRecord={startRecording}
+            sending={isSending}
+            canSend={!!draft.trim() || !!pendingAttachment}
+          />
         )}
       </View>
 
+      <GalleryPicker
+        visible={galleryVisible}
+        onClose={() => setGalleryVisible(false)}
+        onDocument={onGalleryDocument}
+        onDone={onGalleryDone}
+      />
       <AttachSheet
         visible={attachMenuVisible}
         onClose={() => setAttachMenuVisible(false)}
         bottomOffset={insets.bottom + 80}
         items={[
-          { key: 'pdf', label: 'PDF', icon: 'document-text', color: '#5B5FEF', onPress: pickPdf },
           { key: 'gallery', label: 'Gallery', icon: 'images', color: '#C13FB5', onPress: pickImage },
-          { key: 'voice', label: 'Voice note', icon: 'mic', color: '#F2711C', onPress: startRecording },
+          { key: 'pdf', label: 'Document', icon: 'document-text', color: '#5B5FEF', onPress: pickPdf },
         ]}
       />
       <ChatHeaderMenu

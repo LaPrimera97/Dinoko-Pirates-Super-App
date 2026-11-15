@@ -4,6 +4,7 @@ import AdminChatScreen from '../screens/AdminChatScreen';
 
 export type AdminMessagesStackParamList = {
   ThreadList: undefined;
+  AdminNewChat: undefined;
   AdminChat: { userId: string; username: string; avatarUrl?: string | null };
 };
 

@@ -100,3 +100,13 @@ export async function deleteStatus(token: string, statusId: string): Promise<voi
 export async function uploadPostImage(token: string, postId: string, media: MediaAsset) {
   return uploadMedia(`/posts/${postId}/images`, token, null, media);
 }
+
+export type UserHit = {
+  user_id: string;
+  username: string;
+  avatar_url?: string | null;
+};
+
+export async function searchUsers(token: string, q: string): Promise<UserHit[]> {
+  return apiFetch<UserHit[]>(`/admin/users/search?q=${encodeURIComponent(q)}`, { token });
+}

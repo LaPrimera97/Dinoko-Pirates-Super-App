@@ -1,7 +1,7 @@
 ﻿import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import AdminTabs from './AdminTabs';
 import PostDetailScreen from '../screens/PostDetailScreen';
-import AdminMessagesScreen from '../screens/AdminMessagesScreen';
+import AdminNewChatScreen from '../screens/AdminNewChatScreen';
 import AdminChatScreen from '../screens/AdminChatScreen';
 import AdminBrandScreen from '../screens/AdminBrandScreen';
 import AdminEventsScreen from '../screens/AdminEventsScreen';
@@ -19,6 +19,7 @@ export type AdminStackParamList = {
   Tabs: undefined;
   PostDetail: { postId: string };
   Messages: undefined;
+  AdminNewChat: undefined;
   AdminChat: { userId: string; username: string; avatarUrl?: string | null };
   AdminBrand: undefined;
   AdminEvents: undefined;
@@ -38,7 +39,7 @@ export default function AdminStack() {
     <Stack.Navigator screenOptions={{ headerShown: true, ...darkHeader }}>
       <Stack.Screen name="Tabs" component={AdminTabs} options={{ headerShown: false }} />
       <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: 'Post' }} />
-      <Stack.Screen name="Messages" component={AdminMessagesScreen} options={{ title: 'Messages' }} />
+      <Stack.Screen name="AdminNewChat" component={AdminNewChatScreen} options={{ title: 'New chat' }} />
       <Stack.Screen
         name="AdminChat"
         component={AdminChatScreen}
