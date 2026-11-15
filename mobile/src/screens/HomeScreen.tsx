@@ -20,6 +20,7 @@ import {
   NativeScrollEvent,
 } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
+import PopIcon from '../components/PopIcon';
 import { useNavigation, useRoute, DrawerActions, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeStackParamList } from '../navigation/HomeStack';
@@ -132,11 +133,13 @@ function PostCard({
           delayLongPress={300}
           accessibilityLabel="React"
         >
-          {post.my_reaction ? (
-            <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
-          ) : (
-            <Ionicons name="heart-outline" size={26} color={colors.textPrimary} />
-          )}
+          <PopIcon trigger={post.my_reaction}>
+            {post.my_reaction ? (
+              <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
+            ) : (
+              <Ionicons name="heart-outline" size={26} color={colors.textPrimary} />
+            )}
+          </PopIcon>
           {post.like_count > 0 && <Text style={styles.ixActionCount}>{post.like_count}</Text>}
         </TouchableOpacity>
         <TouchableOpacity

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, TouchableOpacity, View, ViewToken } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
+import PopIcon from './PopIcon';
 import { useIsFocused } from '@react-navigation/native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useBrand } from '../context/BrandContext';
@@ -130,11 +131,13 @@ function ReelItem({
             onLongPress={() => onPickerChange(true)}
             delayLongPress={300}
           >
-            {post.my_reaction ? (
-              <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
-            ) : (
-              <Ionicons name="heart-outline" size={30} color="#ffffff" />
-            )}
+            <PopIcon trigger={post.my_reaction}>
+              {post.my_reaction ? (
+                <Text style={styles.reactionEmoji}>{post.my_reaction}</Text>
+              ) : (
+                <Ionicons name="heart-outline" size={30} color="#ffffff" />
+              )}
+            </PopIcon>
             <Text style={styles.actionCount}>{post.like_count}</Text>
           </TouchableOpacity>
         ) : (
