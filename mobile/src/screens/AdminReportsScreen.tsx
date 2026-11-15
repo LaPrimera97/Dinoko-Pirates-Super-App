@@ -3,7 +3,7 @@ import { showToast } from '../ui/FeedbackProvider';
 import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, ActivityIndicator } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { getReports, updateReportStatus, Report, ReportStatus } from '../api/reports';

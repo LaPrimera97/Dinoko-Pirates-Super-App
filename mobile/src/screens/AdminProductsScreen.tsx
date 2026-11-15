@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import InlineError from '../components/InlineError';
 import LoadingView from '../components/LoadingView';

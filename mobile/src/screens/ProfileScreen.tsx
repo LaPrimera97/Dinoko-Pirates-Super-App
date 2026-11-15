@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useAuth } from '../context/AuthContext';
 import { useMyProfile } from '../context/MyProfileContext';
 import { getMyProfile, uploadMyAvatar, removeMyAvatar, UserProfile } from '../api/users';

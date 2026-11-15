@@ -1,6 +1,6 @@
 ﻿import { useState } from 'react';
 import { Image, ImageStyle, StyleProp, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { getCachedRatio } from '../utils/imageRatio';
 import { PhotoViewer } from './PhotoCarousel';
 

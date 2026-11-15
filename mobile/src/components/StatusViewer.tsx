@@ -2,7 +2,7 @@ import { ToastLayer, confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, View, Image, Text, TouchableOpacity, Pressable, StyleSheet, Animated, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { reactToStatus } from '../api/statuses';
 import { deleteStatus } from '../api/admin';

@@ -1,5 +1,7 @@
 ﻿import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
+import AnimatedTabIcon from '../components/AnimatedTabIcon';
+import * as Haptics from 'expo-haptics';
 import HomeScreen from '../screens/HomeScreen';
 import EventsScreen from '../screens/EventsScreen';
 import ProfileTabScreen from '../screens/ProfileTabScreen';
@@ -31,6 +33,11 @@ function MainTabsInner() {
 
   return (
     <Tab.Navigator
+      screenListeners={{
+        tabPress: () => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        },
+      }}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarShowLabel: false,
@@ -43,7 +50,7 @@ function MainTabsInner() {
             return <ProfileTabIcon focused={focused} color={color} photoUrl={avatarUrl} />;
           }
           const icon = ICONS[route.name];
-          return <Ionicons name={focused ? icon.on : icon.off} size={26} color={color} />;
+          return <AnimatedTabIcon on={icon.on} off={icon.off} focused={focused} color={color} />;
         },
       })}
     >

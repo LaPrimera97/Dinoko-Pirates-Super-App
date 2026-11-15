@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { colors } from '../theme';
 
 export type AttachItem = {

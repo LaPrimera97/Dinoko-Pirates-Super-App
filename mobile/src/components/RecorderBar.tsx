@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { colors } from '../theme';
 
 const BAR_COUNT = 40;

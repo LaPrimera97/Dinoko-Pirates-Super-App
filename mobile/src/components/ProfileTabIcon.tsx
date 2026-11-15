@@ -1,5 +1,19 @@
 ﻿import { Image, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
+import AnimatedTabIcon, { tabIconStyles, useTabPop } from './AnimatedTabIcon';
+import { colors } from '../theme';
+
+function PhotoTab({ focused, photoUrl }: { focused: boolean; photoUrl: string }) {
+  const { iconStyle, glowStyle } = useTabPop(focused);
+  return (
+    <View style={tabIconStyles.wrap}>
+      <Animated.View style={[tabIconStyles.glow, glowStyle]} />
+      <Animated.View style={[styles.ring, { borderColor: focused ? colors.accent : 'transparent' }, iconStyle]}>
+        <Image source={{ uri: photoUrl }} style={styles.photo} />
+      </Animated.View>
+    </View>
+  );
+}
 
 export default function ProfileTabIcon({
   focused,
@@ -11,13 +25,9 @@ export default function ProfileTabIcon({
   photoUrl?: string | null;
 }) {
   if (!photoUrl) {
-    return <Ionicons name={focused ? 'person' : 'person-outline'} size={26} color={color} />;
+    return <AnimatedTabIcon on="person" off="person-outline" focused={focused} color={color} />;
   }
-  return (
-    <View style={[styles.ring, { borderColor: focused ? color : 'transparent' }]}>
-      <Image source={{ uri: photoUrl }} style={styles.photo} />
-    </View>
-  );
+  return <PhotoTab focused={focused} photoUrl={photoUrl} />;
 }
 
 const styles = StyleSheet.create({

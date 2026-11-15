@@ -1,5 +1,5 @@
 ﻿import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { colors } from '../theme';
 
 export default function ChatHeaderPill() {

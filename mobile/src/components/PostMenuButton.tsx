@@ -1,6 +1,6 @@
 ﻿import { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { reportPost } from '../api/reports';

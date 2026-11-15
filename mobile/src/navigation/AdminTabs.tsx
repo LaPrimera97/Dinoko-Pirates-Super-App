@@ -1,6 +1,8 @@
 ﻿import { StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
+import AnimatedTabIcon from '../components/AnimatedTabIcon';
+import * as Haptics from 'expo-haptics';
 import HomeScreen from '../screens/HomeScreen';
 import AdminCreateScreen from '../screens/AdminCreateScreen';
 import AdminManageScreen from '../screens/AdminManageScreen';
@@ -27,6 +29,11 @@ const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typ
 export default function AdminTabs() {
   return (
     <Tab.Navigator
+      screenListeners={{
+        tabPress: () => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        },
+      }}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarShowLabel: false,
@@ -43,7 +50,7 @@ export default function AdminTabs() {
             );
           }
           const icon = ICONS[route.name];
-          return <Ionicons name={focused ? icon.on : icon.off} size={26} color={color} />;
+          return <AnimatedTabIcon on={icon.on} off={icon.off} focused={focused} color={color} />;
         },
       })}
     >

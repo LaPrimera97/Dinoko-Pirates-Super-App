@@ -1,7 +1,7 @@
 ﻿import { useState } from 'react';
 import { Image, ImageStyle, Modal, Pressable, StyleProp, StyleSheet, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon as Ionicons } from '../ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ZoomableImage from './ZoomableImage';
 
