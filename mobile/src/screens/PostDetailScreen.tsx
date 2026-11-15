@@ -17,6 +17,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
+import PopIcon from '../components/PopIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, RouteProp, useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { HomeStackParamList } from '../navigation/HomeStack';
@@ -250,11 +251,13 @@ export default function PostDetailScreen() {
                 delayLongPress={300}
                 accessibilityLabel="React to post"
               >
-                {post?.my_reaction ? (
-                  <Text style={styles.actionEmoji}>{post.my_reaction}</Text>
-                ) : (
-                  <Ionicons name="heart-outline" size={26} color={colors.textPrimary} />
-                )}
+                <PopIcon trigger={post?.my_reaction}>
+                  {post?.my_reaction ? (
+                    <Text style={styles.actionEmoji}>{post.my_reaction}</Text>
+                  ) : (
+                    <Ionicons name="heart-outline" size={26} color={colors.textPrimary} />
+                  )}
+                </PopIcon>
                 <Text style={styles.actionCount}>{post?.like_count ?? 0}</Text>
               </TouchableOpacity>
               <View style={styles.action}>
