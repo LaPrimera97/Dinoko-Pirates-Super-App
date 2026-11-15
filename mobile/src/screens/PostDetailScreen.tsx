@@ -185,8 +185,6 @@ export default function PostDetailScreen() {
 
   if (isLoading) return <LoadingView />;
 
-  const reactions = post?.reactions ?? [];
-
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -274,16 +272,6 @@ export default function PostDetailScreen() {
                   <TouchableOpacity key={emoji} style={styles.pickerItem} onPress={() => handleReactToPost(emoji)}>
                     <Text style={styles.pickerEmoji}>{emoji}</Text>
                   </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {reactions.length > 0 && (
-              <View style={styles.summaryRow}>
-                {reactions.map((r) => (
-                  <Text key={r.emoji} style={styles.summaryText}>
-                    {r.emoji} {r.count}
-                  </Text>
                 ))}
               </View>
             )}
@@ -397,8 +385,6 @@ const styles = StyleSheet.create({
   },
   pickerItem: { paddingHorizontal: 10, paddingVertical: 6 },
   pickerEmoji: { fontSize: 26 },
-  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 14, paddingBottom: 6 },
-  summaryText: { fontSize: 13, color: colors.textSecondary },
   captionWrap: { paddingHorizontal: 14, paddingBottom: 8 },
   caption: { fontSize: 14, color: colors.textPrimary },
   commentsHeading: {
