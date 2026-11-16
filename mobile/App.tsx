@@ -1,10 +1,11 @@
-﻿import 'react-native-gesture-handler';
+import 'react-native-gesture-handler';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
 import { BrandProvider } from './src/context/BrandContext';
 import RootNavigator from './src/navigation/RootNavigator';
+import WebFrame from './src/components/WebFrame';
 import { FeedbackProvider } from './src/ui/FeedbackProvider';
 import { colors } from './src/theme';
 
@@ -28,7 +29,7 @@ export default function App() {
           <AuthProvider>
             <FeedbackProvider>
               <NavigationContainer theme={navTheme}>
-                <RootNavigator />
+                <WebFrame><RootNavigator /></WebFrame>
               </NavigationContainer>
             </FeedbackProvider>
           </AuthProvider>

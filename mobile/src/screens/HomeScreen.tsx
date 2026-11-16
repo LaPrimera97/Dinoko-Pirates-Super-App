@@ -41,6 +41,7 @@ import ReelsPager from '../components/ReelsPager';
 import CommentsSheet from '../components/CommentsSheet';
 import { colors } from '../theme';
 import { formatRelativeTime } from '../utils/time';
+import { useWebLayout } from '../utils/webLayout';
 
 type HomeNavProp = NativeStackNavigationProp<HomeStackParamList, 'HomeFeed'>;
 
@@ -167,6 +168,7 @@ export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
   const { token, role } = useAuth();
   const insets = useSafeAreaInsets();
+  const { wide } = useWebLayout();
   const route = useRoute();
   const tabFilter = (route.params as { filter?: string } | undefined)?.filter;
   const tabbed = tabFilter !== undefined;
@@ -362,6 +364,7 @@ export default function HomeScreen() {
 
       {tabbed && (
         <View pointerEvents="box-none" style={[styles.topPillWrap, { top: insets.top + 8 }]}>
+          {!wide && (
           <TouchableOpacity
             style={styles.topRound}
             onPress={() =>
@@ -373,6 +376,7 @@ export default function HomeScreen() {
           >
             <Ionicons name="chatbubble-ellipses-outline" size={24} color="#ffffff" />
           </TouchableOpacity>
+          )}
           {statuses.length > 0 ? (
             <StatusRingButton
               photoUrl={[...statuses].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]?.media_url}

@@ -90,6 +90,10 @@ export default function SignupScreen() {
       <TouchableOpacity onPress={() => navigation.navigate('Login')}>
         <Text style={styles.link}>Already have an account? Log in</Text>
       </TouchableOpacity>
+
+      <TouchableOpacity onPress={() => navigation.navigate('PrivacyPolicy')}>
+        <Text style={styles.link}>Privacy Policy</Text>
+      </TouchableOpacity>
     </KeyboardAvoidingView>
   );
 }

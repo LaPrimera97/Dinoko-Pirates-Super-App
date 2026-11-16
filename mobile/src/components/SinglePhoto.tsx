@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Image, ImageStyle, StyleProp, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
 import { getCachedRatio } from '../utils/imageRatio';
@@ -25,7 +25,10 @@ export default function SinglePhoto({
         style={[style, { aspectRatio }]}
         resizeMode="cover"
         onLoad={(e) => {
-          const { width, height } = e.nativeEvent.source;
+          const ne: any = e.nativeEvent;
+          const src = ne.source ?? ne.target ?? {};
+          const width = src.width ?? src.naturalWidth;
+          const height = src.height ?? src.naturalHeight;
           if (width && height) setAspectRatio(width / height);
         }}
       />

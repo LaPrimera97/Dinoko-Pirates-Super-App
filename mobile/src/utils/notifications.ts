@@ -1,7 +1,9 @@
-﻿import Constants, { ExecutionEnvironment } from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
+import { Platform } from 'react-native';
 
-const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const isExpoGo =
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient || Platform.OS === 'web';
 
 // expo-notifications registers an internal push-token listener the moment
 // the module is imported, which crashes on Android in Expo Go (remote push

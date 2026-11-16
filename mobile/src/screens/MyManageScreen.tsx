@@ -1,4 +1,4 @@
-﻿import { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -20,12 +20,13 @@ import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { colors } from '../theme';
 
-type Target = 'Shop' | 'MyOrders' | 'Settings';
+type Target = 'Shop' | 'MyOrders' | 'Settings' | 'PrivacyPolicy';
 
 const ROWS: { label: string; icon: keyof typeof Ionicons.glyphMap; target: Target }[] = [
   { label: 'Shop', icon: 'bag-handle-outline', target: 'Shop' },
   { label: 'My orders', icon: 'receipt-outline', target: 'MyOrders' },
   { label: 'Settings', icon: 'settings-outline', target: 'Settings' },
+  { label: 'Privacy Policy', icon: 'settings-outline', target: 'PrivacyPolicy' },
 ];
 
 export default function MyManageScreen() {

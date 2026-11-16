@@ -1,5 +1,6 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { deleteMyAccount } from '../api/users';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
@@ -8,6 +9,7 @@ import { colors } from '../theme';
 
 export default function AccountActions() {
   const { token, signOut } = useAuth();
+  const navigation = useNavigation<any>();
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDeleteAccount = async () => {
@@ -32,6 +34,9 @@ export default function AccountActions() {
 
   return (
     <View style={styles.container}>
+      <TouchableOpacity style={styles.privacyButton} onPress={() => navigation.navigate('PrivacyPolicy')}>
+        <Text style={styles.privacyText}>Privacy Policy</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.logoutButton} onPress={signOut}>
         <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>
@@ -51,6 +56,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoutText: { color: colors.white, fontWeight: '600', fontSize: 15 },
+  privacyButton: {
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+  },
+  privacyText: { color: colors.textPrimary, fontWeight: '600', fontSize: 15 },
   deleteButton: {
     paddingVertical: 12,
     borderRadius: 8,

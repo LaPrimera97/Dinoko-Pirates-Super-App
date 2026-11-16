@@ -1,4 +1,4 @@
-﻿import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon as Ionicons } from '../ui/Icon';
 import AnimatedTabIcon from '../components/AnimatedTabIcon';
@@ -9,6 +9,7 @@ import AdminManageScreen from '../screens/AdminManageScreen';
 import AdminMessagesScreen from '../screens/AdminMessagesScreen';
 import { darkHeader } from './headerStyle';
 import { colors } from '../theme';
+import { tabSidebarOptions, useWebLayout, webSidebarStyle } from '../utils/webLayout';
 
 export type AdminTabsParamList = {
   Feed: { filter: string };
@@ -29,6 +30,7 @@ const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typ
 };
 
 export default function AdminTabs() {
+  const { wide } = useWebLayout();
   return (
     <Tab.Navigator
       screenListeners={{
@@ -39,12 +41,23 @@ export default function AdminTabs() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarShowLabel: false,
+        ...tabSidebarOptions(wide),
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.textPrimary,
         tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+        tabBarStyle: wide ? webSidebarStyle : { backgroundColor: colors.card, borderTopColor: colors.border },
         tabBarIcon: ({ focused, color }) => {
-          if (route.name === 'Messages') return null;
+          if (route.name === 'Messages') {
+            if (!wide) return null;
+            return (
+              <AnimatedTabIcon
+                on="chatbubble-ellipses-outline"
+                off="chatbubble-ellipses-outline"
+                focused={focused}
+                color={color}
+              />
+            );
+          }
           if (route.name === 'Create') {
             return (
               <View style={[styles.plus, focused && styles.plusActive]}>
@@ -77,7 +90,7 @@ export default function AdminTabs() {
           headerShown: true,
           title: 'Messages',
           ...darkHeader,
-          tabBarItemStyle: { display: 'none' },
+          tabBarItemStyle: wide ? undefined : { display: 'none' },
           headerLeft: () => (
             <TouchableOpacity
               onPress={() => navigation.navigate('Feed', { filter: 'Feed' })}

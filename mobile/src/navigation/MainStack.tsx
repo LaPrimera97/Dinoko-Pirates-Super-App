@@ -9,6 +9,7 @@ import ProductScreen from '../screens/ProductScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import MyOrdersScreen from '../screens/MyOrdersScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import { PrivacyPolicyRoute } from '../screens/PrivacyPolicyScreen';
 import type { ShopProduct } from '../api/merch';
 
 export type MainStackParamList = {
@@ -20,6 +21,7 @@ export type MainStackParamList = {
   Checkout: { product: ShopProduct; variantId: string; variantLabel: string; quantity: number };
   MyOrders: undefined;
   Settings: undefined;
+  PrivacyPolicy: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -68,6 +70,11 @@ export default function MainStack() {
         name="Settings"
         component={SettingsScreen}
         options={{ headerShown: true, title: 'Settings', ...darkHeader }}
+      />
+      <Stack.Screen
+        name="PrivacyPolicy"
+        component={PrivacyPolicyRoute}
+        options={{ headerShown: true, title: 'Privacy Policy', ...darkHeader }}
       />
     </Stack.Navigator>
   );

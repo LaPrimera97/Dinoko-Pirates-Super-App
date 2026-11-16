@@ -80,6 +80,10 @@ export default function LoginScreen() {
       <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
         <Text style={styles.link}>Don't have an account? Sign up</Text>
       </TouchableOpacity>
+
+      <TouchableOpacity onPress={() => navigation.navigate('PrivacyPolicy')}>
+        <Text style={styles.link}>Privacy Policy</Text>
+      </TouchableOpacity>
     </KeyboardAvoidingView>
   );
 }
