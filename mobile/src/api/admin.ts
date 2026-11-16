@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { uploadFile } from './upload';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type AdminMe = {
@@ -42,9 +43,8 @@ async function uploadMedia(
   extra: Record<string, string> = {}
 ) {
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}${path}`, media.uri, {
+    uploadFile(`${API_BASE_URL}${path}`, media.uri, {
       httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: media.mimeType,
       parameters: { ...(caption ? { caption } : {}), ...extra },

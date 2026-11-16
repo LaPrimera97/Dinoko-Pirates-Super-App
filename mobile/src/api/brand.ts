@@ -1,5 +1,5 @@
 import { fetchWithTimeout } from './client';
-import * as FileSystem from 'expo-file-system/legacy';
+import { uploadFile } from './upload';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type Brand = {
@@ -71,11 +71,11 @@ async function sendText(accessToken: string, fields: BrandFields): Promise<RawRe
 export async function updateBrand(token: string, fields: BrandFields): Promise<Brand> {
   const doRequest = (accessToken: string): Promise<RawResult> => {
     if (fields.image) {
-      return FileSystem.uploadAsync(`${API_BASE_URL}/admin/brand`, fields.image.uri, {
+      return uploadFile(`${API_BASE_URL}/admin/brand`, fields.image.uri, {
         httpMethod: 'PATCH',
-        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: 'file',
         mimeType: fields.image.mimeType,
+        fileName: fields.image.name,
         parameters: textFields(fields),
         headers: { Authorization: `Bearer ${accessToken}` },
       });

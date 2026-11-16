@@ -379,17 +379,20 @@ export default function ChatScreen() {
         setError('That PDF is larger than 15 MB.');
         return;
       }
-      const blob = await (await fetch(asset.uri)).blob();
-      const dataUrl: string = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
-      const uri = `${FileSystem.cacheDirectory}doc-${Date.now()}.pdf`;
-      await FileSystem.writeAsStringAsync(uri, dataUrl.split(',')[1], {
-        encoding: FileSystem.EncodingType.Base64,
-      });
+      let uri = asset.uri;
+      if (Platform.OS !== 'web') {
+        const blob = await (await fetch(asset.uri)).blob();
+        const dataUrl: string = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        uri = `${FileSystem.cacheDirectory}doc-${Date.now()}.pdf`;
+        await FileSystem.writeAsStringAsync(uri, dataUrl.split(',')[1], {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      }
       setError(null);
       setPendingAttachment({
         uri,

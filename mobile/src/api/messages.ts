@@ -1,4 +1,6 @@
+import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import { uploadFile } from './upload';
 import { apiFetch, apiFetchForm, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type MessageSender = 'user' | 'admin';
@@ -56,21 +58,23 @@ async function sendTextOnly(token: string, content: string, userId?: string): Pr
 }
 
 async function uploadVideoThumbnail(token: string, messageId: string, thumbUri: string): Promise<Message> {
-  const blob = await (await fetch(thumbUri)).blob();
-  const dataUrl: string = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-  const localUri = `${FileSystem.cacheDirectory}msg-thumb-${Date.now()}.jpg`;
-  await FileSystem.writeAsStringAsync(localUri, dataUrl.split(',')[1], {
-    encoding: FileSystem.EncodingType.Base64,
-  });
+  let localUri = thumbUri;
+  if (Platform.OS !== 'web') {
+    const blob = await (await fetch(thumbUri)).blob();
+    const dataUrl: string = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    localUri = `${FileSystem.cacheDirectory}msg-thumb-${Date.now()}.jpg`;
+    await FileSystem.writeAsStringAsync(localUri, dataUrl.split(',')[1], {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  }
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}/messages/${messageId}/thumbnail`, localUri, {
+    uploadFile(`${API_BASE_URL}/messages/${messageId}/thumbnail`, localUri, {
       httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: 'image/jpeg',
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -99,11 +103,11 @@ async function sendWithAttachment(
   if (userId) parameters.user_id = userId;
 
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}/messages`, attachment.uri, {
+    uploadFile(`${API_BASE_URL}/messages`, attachment.uri, {
       httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: attachment.mimeType,
+      fileName: attachment.name,
       parameters,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -168,11 +172,11 @@ export async function reactToMessage(token: string, messageId: string, emoji: st
 
 async function uploadMessageImage(token: string, messageId: string, photo: Attachment): Promise<void> {
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}/messages/${messageId}/images`, photo.uri, {
+    uploadFile(`${API_BASE_URL}/messages/${messageId}/images`, photo.uri, {
       httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: photo.mimeType,
+      fileName: photo.name,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   let result = await doUpload(token);

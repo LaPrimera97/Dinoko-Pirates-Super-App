@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { requireOptionalNativeModule } from 'expo';
 import {
   ActivityIndicator,
@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import type { AssetMetadata } from 'expo-media-library';
@@ -29,6 +30,7 @@ function loadML(): ML {
 }
 
 export async function requestGalleryPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   if (!requireOptionalNativeModule('ExpoMediaLibraryNext')) return false;
   try {
     const permission = await loadML().requestPermissionsAsync(false, ['photo', 'video']);

@@ -1,4 +1,5 @@
-﻿import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system/legacy';
+import { uploadFile } from './upload';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 import type { MerchOrder, ShippingRate } from './merch';
 
@@ -75,9 +76,8 @@ export async function uploadProductImage(
   image: ProductImageFile
 ): Promise<AdminProduct> {
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}/admin/merch/products/${productId}/image`, image.uri, {
+    uploadFile(`${API_BASE_URL}/admin/merch/products/${productId}/image`, image.uri, {
       httpMethod: 'PUT',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: image.mimeType,
       headers: { Authorization: `Bearer ${accessToken}` },

@@ -1,4 +1,4 @@
-﻿import * as FileSystem from 'expo-file-system/legacy';
+import { uploadFile } from './upload';
 import { apiFetch, refreshAccessToken, API_BASE_URL, ApiError } from './client';
 
 export type UserProfile = {
@@ -33,11 +33,11 @@ export async function deleteMyAccount(token: string): Promise<void> {
 
 export async function uploadMyAvatar(token: string, image: AvatarImage): Promise<string> {
   const doUpload = (accessToken: string) =>
-    FileSystem.uploadAsync(`${API_BASE_URL}/users/me/avatar`, image.uri, {
+    uploadFile(`${API_BASE_URL}/users/me/avatar`, image.uri, {
       httpMethod: 'PUT',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: 'file',
       mimeType: image.mimeType,
+      fileName: image.name,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
 
