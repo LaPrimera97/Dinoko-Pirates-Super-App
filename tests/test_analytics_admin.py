@@ -29,10 +29,15 @@ def test_empty_summary(client, admin):
     response = summary(client, admin)
     assert response.status_code == 200
     body = response.json()
-    assert body["active_fans"] == {"day": 0, "week": 0, "month": 0}
+    for key in ("day", "week", "month", "period", "previous"):
+        assert body["active_fans"][key] == 0
     assert body["top_posts"] == []
     assert body["top_reels"] == []
     assert body["shop"] == {"product_views": 0, "checkout_starts": 0, "paid_orders": 0}
+    assert body["previous"]["post_views"] == 0
+    assert body["previous"]["paid_orders"] == 0
+    assert len(body["daily"]) == 7
+    assert all(d["engagement"] == 0 and d["active_fans"] == 0 for d in body["daily"])
 
 
 def test_top_posts_with_engagement(client, db, admin, fan, post):
@@ -49,6 +54,7 @@ def test_top_posts_with_engagement(client, db, admin, fan, post):
     assert top["views"] == 3
     assert top["reactions"] == 1
     assert top["shares"] == 1
+    assert "thumbnail_url" in top
     assert body["totals"]["post_views"] == 3
 
 
@@ -63,6 +69,7 @@ def test_top_reels_by_watch_time(client, db, admin, fan, post):
     assert reel["plays"] == 2
     assert reel["watch_seconds"] == 10
     assert reel["avg_seconds"] == 5
+    assert "thumbnail_url" in reel
 
 
 def test_active_fans_windows(client, db, admin, fan, other_fan):
@@ -71,8 +78,11 @@ def test_active_fans_windows(client, db, admin, fan, other_fan):
     add(db, "app_open", fan_id)
     add(db, "app_open", other_id, age_days=3)
     db.commit()
-    body = summary(client, admin).json()
-    assert body["active_fans"] == {"day": 1, "week": 2, "month": 2}
+    fans = summary(client, admin).json()["active_fans"]
+    assert fans["day"] == 1
+    assert fans["week"] == 2
+    assert fans["month"] == 2
+    assert fans["period"] == 2
 
 
 def test_range_excludes_old_events(client, db, admin, fan):
@@ -82,6 +92,36 @@ def test_range_excludes_old_events(client, db, admin, fan):
     db.commit()
     assert summary(client, admin, 7).json()["shop"]["product_views"] == 1
     assert summary(client, admin, 90).json()["shop"]["product_views"] == 2
+
+
+def test_previous_period_totals(client, db, admin, fan):
+    fan_id = fan.id
+    add(db, "post_view", fan_id, "p1")
+    add(db, "post_view", fan_id, "p1", age_days=9)
+    db.commit()
+    body = summary(client, admin, 7).json()
+    assert body["totals"]["post_views"] == 1
+    assert body["previous"]["post_views"] == 1
+    assert body["active_fans"]["period"] == 1
+    assert body["active_fans"]["previous"] == 1
+
+
+def test_daily_series(client, db, admin, fan):
+    fan_id = fan.id
+    add(db, "post_view", fan_id, "p1")
+    add(db, "reaction", fan_id, "p1", age_days=2)
+    add(db, "reaction", fan_id, "p1", age_days=2)
+    db.commit()
+    daily = summary(client, admin, 7).json()["daily"]
+    assert len(daily) == 7
+    assert daily[-1]["date"] == datetime.utcnow().date().isoformat()
+    assert daily[-1]["engagement"] == 1
+    assert daily[-1]["active_fans"] == 1
+    assert daily[-3]["engagement"] == 2
+
+
+def test_daily_length_follows_range(client, admin):
+    assert len(summary(client, admin, 30).json()["daily"]) == 30
 
 
 def test_rejects_bad_range(client, admin):
