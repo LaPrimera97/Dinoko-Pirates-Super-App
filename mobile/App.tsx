@@ -1,5 +1,5 @@
 import 'react-native-gesture-handler';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer, ParamListBase, useNavigationContainerRef } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
@@ -8,6 +8,8 @@ import RootNavigator from './src/navigation/RootNavigator';
 import WebFrame from './src/components/WebFrame';
 import { FeedbackProvider } from './src/ui/FeedbackProvider';
 import { colors } from './src/theme';
+import AnalyticsBridge from './src/components/AnalyticsBridge';
+import { trackScreen } from './src/utils/analytics';
 
 const navTheme = {
   ...DarkTheme,
@@ -22,13 +24,16 @@ const navTheme = {
 };
 
 export default function App() {
+  const navRef = useNavigationContainerRef<ParamListBase>();
+  const handleRouteChange = () => trackScreen(navRef.getCurrentRoute()?.name);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <BrandProvider>
           <AuthProvider>
             <FeedbackProvider>
-              <NavigationContainer theme={navTheme}>
+              <NavigationContainer theme={navTheme} ref={navRef} onReady={handleRouteChange} onStateChange={handleRouteChange}>
+                <AnalyticsBridge />
                 <WebFrame><RootNavigator /></WebFrame>
               </NavigationContainer>
             </FeedbackProvider>

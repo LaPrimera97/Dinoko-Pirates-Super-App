@@ -20,6 +20,7 @@ from app.database import get_db
 from app.share_page import render_share_page
 from app.models import User, Admin, Post, Like, Comment, Status, Message, PushToken, Report, BrandProfile, Event, Product, ProductVariant, ShippingRate, Order, OrderItem, PaymentEvent, CommentReaction, PostReaction, StatusReaction, PostImage, MessageImage
 from app.auth import require_auth, require_admin, optional_auth
+from app.models import AnalyticsEvent
 from app import orders as order_service
 from app import payments
 from app.scheduler import start_scheduler, scheduler as bg_scheduler
@@ -775,6 +776,32 @@ def register_push_token(
         existing.token = body.token
     else:
         db.add(PushToken(user_id=current_user.id, token=body.token))
+    db.commit()
+    return
+
+
+# ---------- Analytics ----------
+
+class AnalyticsEventIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_]+$")
+    screen: Optional[str] = Field(default=None, max_length=60)
+    target_id: Optional[str] = Field(default=None, max_length=64)
+    value: Optional[int] = Field(default=None, ge=0, le=86400000)
+    session_id: str = Field(min_length=1, max_length=64)
+    platform: str = Field(default="unknown", max_length=10)
+
+
+class AnalyticsBatchIn(BaseModel):
+    events: List[AnalyticsEventIn] = Field(min_length=1, max_length=50)
+
+
+@app.post("/analytics/events", status_code=204)
+def track_events(
+    body: AnalyticsBatchIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    db.add_all([AnalyticsEvent(user_id=current_user.id, **e.model_dump()) for e in body.events])
     db.commit()
     return
 

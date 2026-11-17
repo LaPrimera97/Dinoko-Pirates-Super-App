@@ -375,3 +375,16 @@ class PaymentEvent(Base):
     event_key = Column(String, unique=True, nullable=False, index=True)
     event_type = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AnalyticsEvent(Base):
+    __tablename__ = "analytics_events"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(String, nullable=False)
+    name = Column(String, nullable=False, index=True)
+    screen = Column(String, nullable=True)
+    target_id = Column(String, nullable=True)
+    value = Column(Integer, nullable=True)
+    platform = Column(String, nullable=False, default="unknown", server_default="unknown")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
