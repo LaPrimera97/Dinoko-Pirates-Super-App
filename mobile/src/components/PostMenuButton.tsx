@@ -10,6 +10,7 @@ import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { buildShareMessage } from '../utils/share';
 import { colors } from '../theme';
+import { track } from '../utils/analytics';
 
 export default function PostMenuButton({
   postId,
@@ -41,6 +42,7 @@ export default function PostMenuButton({
 
   const handleShare = async () => {
     setOpen(false);
+    track('share', { target_id: postId });
     try {
       await Share.share({
         message: buildShareMessage(postId, caption as Post['caption'], brandName),

@@ -1,3 +1,4 @@
+import { track } from '../utils/analytics';
 import { apiFetch } from './client';
 
 export type PostReactionCount = { emoji: string; count: number };
@@ -65,9 +66,11 @@ export async function reactToPost(
   emoji: string,
   token: string
 ): Promise<PostReactionResult> {
-  return apiFetch<PostReactionResult>(`/posts/${postId}/reaction`, {
+  const result = await apiFetch<PostReactionResult>(`/posts/${postId}/reaction`, {
     method: 'POST',
     token,
     body: { emoji },
   });
+  track('reaction', { target_id: postId });
+  return result;
 }

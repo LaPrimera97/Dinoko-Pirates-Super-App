@@ -2,7 +2,7 @@ import InlineError from '../components/InlineError';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import LoadingView from '../components/LoadingView';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -42,6 +42,7 @@ import { CommentRow, removeDeleted, applyReaction } from '../components/Comments
 import BrandName from '../components/BrandName';
 import { formatRelativeTime } from '../utils/time';
 import { colors } from '../theme';
+import { track } from '../utils/analytics';
 
 type PostDetailRouteProp = RouteProp<HomeStackParamList, 'PostDetail'>;
 
@@ -67,6 +68,10 @@ export default function PostDetailScreen() {
   const inputRef = useRef<TextInput>(null);
 
   const postPickerOpen = openPickerId === 'post';
+
+  useEffect(() => {
+    track('post_view', { target_id: postId });
+  }, [postId]);
 
   const load = useCallback(
     async (showSpinner: boolean) => {

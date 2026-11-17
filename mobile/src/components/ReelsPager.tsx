@@ -10,6 +10,7 @@ import { REACTION_EMOJIS } from '../api/comments';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostMenuButton from './PostMenuButton';
 import { colors } from '../theme';
+import { useReelWatchTracking } from '../utils/useReelTracking';
 
 function ReelPlayer({ uri, paused }: { uri: string; paused: boolean }) {
   const player = useVideoPlayer(uri, (p) => {
@@ -60,6 +61,8 @@ function ReelItem({
   useEffect(() => {
     setPaused(false);
   }, [active]);
+
+  useReelWatchTracking(post.id, active);
 
   const handleTap = () => {
     if (pickerOpen) {

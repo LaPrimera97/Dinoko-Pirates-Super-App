@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import type { MainStackParamList } from '../navigation/MainStack';
 import { showToast } from '../ui/FeedbackProvider';
 import { formatRand } from '../utils/money';
 import { colors } from '../theme';
+import { track } from '../utils/analytics';
 
 export default function ProductScreen({ route, navigation }: NativeStackScreenProps<MainStackParamList, 'Product'>) {
   const { product } = route.params;
@@ -17,11 +18,16 @@ export default function ProductScreen({ route, navigation }: NativeStackScreenPr
   const selected = product.variants.find((v) => v.id === selectedId) ?? null;
   const canBuy = inStock.length > 0;
 
+  useEffect(() => {
+    track('product_view', { target_id: product.id });
+  }, [product.id]);
+
   const handleBuy = () => {
     if (!selected) {
       showToast('error', 'Choose an option first.');
       return;
     }
+    track('checkout_start', { target_id: product.id, value: product.price_cents * quantity });
     navigation.navigate('Checkout', {
       product,
       variantId: selected.id,
