@@ -20,11 +20,12 @@ import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { colors } from '../theme';
 
-type Target = 'Shop' | 'MyOrders' | 'Settings' | 'PrivacyPolicy';
+type Target = 'Shop' | 'MyOrders' | 'MyActivity' | 'Settings' | 'PrivacyPolicy';
 
 const ROWS: { label: string; icon: keyof typeof Ionicons.glyphMap; target: Target }[] = [
   { label: 'Shop', icon: 'bag-handle-outline', target: 'Shop' },
   { label: 'My orders', icon: 'receipt-outline', target: 'MyOrders' },
+  { label: 'My activity', icon: 'stats-chart-outline', target: 'MyActivity' },
   { label: 'Settings', icon: 'settings-outline', target: 'Settings' },
   { label: 'Privacy Policy', icon: 'settings-outline', target: 'PrivacyPolicy' },
 ];

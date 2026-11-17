@@ -8,6 +8,7 @@ import ShopScreen from '../screens/ShopScreen';
 import ProductScreen from '../screens/ProductScreen';
 import CheckoutScreen from '../screens/CheckoutScreen';
 import MyOrdersScreen from '../screens/MyOrdersScreen';
+import MyActivityScreen from '../screens/MyActivityScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import { PrivacyPolicyRoute } from '../screens/PrivacyPolicyScreen';
 import type { ShopProduct } from '../api/merch';
@@ -20,6 +21,7 @@ export type MainStackParamList = {
   Product: { product: ShopProduct };
   Checkout: { product: ShopProduct; variantId: string; variantLabel: string; quantity: number };
   MyOrders: undefined;
+  MyActivity: undefined;
   Settings: undefined;
   PrivacyPolicy: undefined;
 };
@@ -65,6 +67,11 @@ export default function MainStack() {
         name="MyOrders"
         component={MyOrdersScreen}
         options={{ headerShown: true, title: 'My orders', ...darkHeader }}
+      />
+      <Stack.Screen
+        name="MyActivity"
+        component={MyActivityScreen}
+        options={{ headerShown: true, title: 'My activity', ...darkHeader }}
       />
       <Stack.Screen
         name="Settings"
