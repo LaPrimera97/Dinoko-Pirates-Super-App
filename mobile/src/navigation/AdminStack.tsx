@@ -10,6 +10,7 @@ import AdminReportsScreen from '../screens/AdminReportsScreen';
 import AdminShippingRatesScreen from '../screens/AdminShippingRatesScreen';
 import AdminProductsScreen from '../screens/AdminProductsScreen';
 import AdminOrdersScreen from '../screens/AdminOrdersScreen';
+import AdminAnalyticsScreen from '../screens/AdminAnalyticsScreen';
 import AdminOrderDetailScreen from '../screens/AdminOrderDetailScreen';
 import type { AdminMerchOrder } from '../api/adminMerch';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -26,6 +27,7 @@ export type AdminStackParamList = {
   AdminAssistant: undefined;
   AdminReports: undefined;
   AdminOrders: undefined;
+  AdminAnalytics: undefined;
   AdminOrderDetail: { order: AdminMerchOrder };
   AdminProducts: undefined;
   AdminShippingRates: undefined;
@@ -50,6 +52,7 @@ export default function AdminStack() {
       <Stack.Screen name="AdminAssistant" component={AdminAssistantScreen} options={{ title: 'Event Assistant' }} />
       <Stack.Screen name="AdminReports" component={AdminReportsScreen} options={{ title: 'Reports' }} />
       <Stack.Screen name="AdminOrders" component={AdminOrdersScreen} options={{ title: 'Shop orders' }} />
+      <Stack.Screen name="AdminAnalytics" component={AdminAnalyticsScreen} options={{ title: 'Analytics' }} />
       <Stack.Screen name="AdminOrderDetail" component={AdminOrderDetailScreen} options={{ title: 'Order' }} />
       <Stack.Screen name="AdminProducts" component={AdminProductsScreen} options={{ title: 'Shop products' }} />
       <Stack.Screen

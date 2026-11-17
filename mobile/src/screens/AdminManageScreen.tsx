@@ -15,6 +15,7 @@ type Target =
   | 'AdminBrand'
   | 'AdminEvents'
   | 'AdminAssistant'
+  | 'AdminAnalytics'
   | 'AdminOrders'
   | 'AdminProducts'
   | 'AdminShippingRates'
@@ -25,6 +26,7 @@ const ROWS: { label: string; icon: keyof typeof Ionicons.glyphMap; target: Targe
   { label: 'Brand Profile', icon: 'person-circle-outline', target: 'AdminBrand' },
   { label: 'Events', icon: 'calendar-outline', target: 'AdminEvents' },
   { label: 'Event Assistant', icon: 'sparkles-outline', target: 'AdminAssistant' },
+  { label: 'Analytics', icon: 'stats-chart-outline', target: 'AdminAnalytics' },
   { label: 'Shop orders', icon: 'receipt-outline', target: 'AdminOrders' },
   { label: 'Shop products', icon: 'bag-handle-outline', target: 'AdminProducts' },
   { label: 'Delivery rates', icon: 'cube-outline', target: 'AdminShippingRates' },

@@ -2,7 +2,7 @@ import os
 import uuid
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, date as date_type
+from datetime import datetime, date as date_type, timedelta
 from typing import Optional, List
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Form, Query, Request
@@ -804,6 +804,142 @@ def track_events(
     db.add_all([AnalyticsEvent(user_id=current_user.id, **e.model_dump()) for e in body.events])
     db.commit()
     return
+
+
+@app.get("/admin/analytics/summary")
+def analytics_summary(
+    days: int = Query(7, ge=1, le=90),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    now = datetime.utcnow()
+    since = now - timedelta(days=days)
+
+    def active_fans(since_days: int) -> int:
+        cutoff = now - timedelta(days=since_days)
+        return (
+            db.query(func.count(func.distinct(AnalyticsEvent.user_id)))
+            .filter(AnalyticsEvent.created_at >= cutoff, AnalyticsEvent.user_id.isnot(None))
+            .scalar()
+            or 0
+        )
+
+    def count_events(name: str) -> int:
+        return (
+            db.query(func.count(AnalyticsEvent.id))
+            .filter(AnalyticsEvent.name == name, AnalyticsEvent.created_at >= since)
+            .scalar()
+            or 0
+        )
+
+    def per_target(name: str, ids: list) -> dict:
+        if not ids:
+            return {}
+        rows = (
+            db.query(AnalyticsEvent.target_id, func.count(AnalyticsEvent.id))
+            .filter(
+                AnalyticsEvent.name == name,
+                AnalyticsEvent.created_at >= since,
+                AnalyticsEvent.target_id.in_(ids),
+            )
+            .group_by(AnalyticsEvent.target_id)
+            .all()
+        )
+        return {t: n for t, n in rows}
+
+    def captions_for(ids: list) -> dict:
+        uuids = []
+        for i in ids:
+            try:
+                uuids.append(uuid.UUID(i))
+            except (ValueError, TypeError, AttributeError):
+                pass
+        if not uuids:
+            return {}
+        rows = db.query(Post.id, Post.caption).filter(Post.id.in_(uuids)).all()
+        return {str(r.id): ((r.caption or "").strip()[:60] or "(no caption)") for r in rows}
+
+    view_rows = (
+        db.query(AnalyticsEvent.target_id, func.count(AnalyticsEvent.id))
+        .filter(
+            AnalyticsEvent.name == "post_view",
+            AnalyticsEvent.created_at >= since,
+            AnalyticsEvent.target_id.isnot(None),
+        )
+        .group_by(AnalyticsEvent.target_id)
+        .order_by(func.count(AnalyticsEvent.id).desc())
+        .limit(5)
+        .all()
+    )
+    post_ids = [r[0] for r in view_rows]
+    reactions = per_target("reaction", post_ids)
+    shares = per_target("share", post_ids)
+    post_names = captions_for(post_ids)
+    top_posts = [
+        {
+            "id": tid,
+            "caption": post_names.get(tid, "(removed)"),
+            "views": n,
+            "reactions": reactions.get(tid, 0),
+            "shares": shares.get(tid, 0),
+        }
+        for tid, n in view_rows
+    ]
+
+    reel_rows = (
+        db.query(
+            AnalyticsEvent.target_id,
+            func.sum(AnalyticsEvent.value),
+            func.count(AnalyticsEvent.id),
+        )
+        .filter(
+            AnalyticsEvent.name == "reel_watched",
+            AnalyticsEvent.created_at >= since,
+            AnalyticsEvent.target_id.isnot(None),
+        )
+        .group_by(AnalyticsEvent.target_id)
+        .order_by(func.sum(AnalyticsEvent.value).desc())
+        .limit(5)
+        .all()
+    )
+    reel_names = captions_for([r[0] for r in reel_rows])
+    top_reels = []
+    for tid, total, plays in reel_rows:
+        seconds = (total or 0) / 1000
+        top_reels.append(
+            {
+                "id": tid,
+                "caption": reel_names.get(tid, "(removed)"),
+                "plays": plays,
+                "watch_seconds": int(round(seconds)),
+                "avg_seconds": int(round(seconds / plays)) if plays else 0,
+            }
+        )
+
+    paid_orders = (
+        db.query(func.count(Order.id))
+        .filter(Order.paid_at.isnot(None), Order.paid_at >= since)
+        .scalar()
+        or 0
+    )
+
+    return {
+        "days": days,
+        "active_fans": {"day": active_fans(1), "week": active_fans(7), "month": active_fans(30)},
+        "totals": {
+            "post_views": count_events("post_view"),
+            "reactions": count_events("reaction"),
+            "shares": count_events("share"),
+            "reel_plays": count_events("reel_watched"),
+        },
+        "top_posts": top_posts,
+        "top_reels": top_reels,
+        "shop": {
+            "product_views": count_events("product_view"),
+            "checkout_starts": count_events("checkout_start"),
+            "paid_orders": paid_orders,
+        },
+    }
 
 
 # ---------- Comments ----------
