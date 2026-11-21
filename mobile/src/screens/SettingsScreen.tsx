@@ -1,6 +1,10 @@
 ﻿import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Icon as Ionicons } from '../ui/Icon';
+import type { MainStackParamList } from '../navigation/MainStack';
 import { useAuth } from '../context/AuthContext';
 import { deleteMyAccount } from '../api/users';
 import { getNotificationSettings, updateNotificationSettings } from '../api/notificationSettings';
@@ -17,7 +21,8 @@ const TOGGLES: { key: keyof NotificationSettings; label: string; hint: string }[
 ];
 
 export default function SettingsScreen() {
-  const { token, signOut } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  const { token, role, signOut } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -71,6 +76,22 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {role === 'user' ? (
+        <>
+          <Text style={styles.sectionTitle}>Account</Text>
+          <View style={styles.card}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => navigation.navigate('ChangePassword')}
+              accessibilityLabel="Change password"
+            >
+              <Text style={[styles.label, styles.rowText]}>Change password</Text>
+              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : null}
+
       {settings ? (
         <>
           <Text style={styles.sectionTitle}>Notifications</Text>

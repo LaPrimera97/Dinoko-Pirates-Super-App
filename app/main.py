@@ -984,6 +984,51 @@ def update_my_notification_settings(
     return _settings_out(row)
 
 
+# ---------- Change password ----------
+
+def _password_is_correct(email, password):
+    import os as _os
+    from supabase import create_client as _create_client
+
+    try:
+        probe = _create_client(_os.environ.get("SUPABASE_URL"), _os.environ.get("SUPABASE_ANON_KEY"))
+        result = probe.auth.sign_in_with_password({"email": email, "password": password})
+        return bool(result and result.session)
+    except Exception as e:
+        code = getattr(e, "code", None)
+        status = getattr(e, "status", None)
+        if code == "invalid_credentials" or status in (400, 401, 422):
+            return False
+        logging.warning("Password check failed: code=%s status=%s", code, status)
+        raise HTTPException(status_code=503, detail="Could not check your password right now. Please try again.")
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+@app.post("/users/me/password", status_code=204)
+@limiter.limit("10/hour")
+def change_my_password(
+    request: Request,
+    body: ChangePasswordIn,
+    current_user: User = Depends(get_current_local_user),
+):
+    if not current_user.auth_uid:
+        raise HTTPException(status_code=400, detail="This account cannot change its password here.")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=400, detail="Choose a new password that is different from your current one.")
+    if not _password_is_correct(current_user.email, body.current_password):
+        raise HTTPException(status_code=400, detail="Your current password is incorrect.")
+    try:
+        supabase_admin.auth.admin.update_user_by_id(current_user.auth_uid, {"password": body.new_password})
+    except Exception as e:
+        logging.warning("Password update failed for user %s: %s", current_user.id, e)
+        raise HTTPException(status_code=400, detail="Could not update your password. Try a longer or less common one.")
+    return
+
+
 # ---------- Analytics ----------
 
 class AnalyticsEventIn(BaseModel):

@@ -10,6 +10,7 @@ import CheckoutScreen from '../screens/CheckoutScreen';
 import MyOrdersScreen from '../screens/MyOrdersScreen';
 import MyActivityScreen from '../screens/MyActivityScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import ChangePasswordScreen from '../screens/ChangePasswordScreen';
 import { PrivacyPolicyRoute } from '../screens/PrivacyPolicyScreen';
 import type { ShopProduct } from '../api/merch';
 
@@ -23,6 +24,7 @@ export type MainStackParamList = {
   MyOrders: undefined;
   MyActivity: undefined;
   Settings: undefined;
+  ChangePassword: undefined;
   PrivacyPolicy: undefined;
 };
 
@@ -77,6 +79,11 @@ export default function MainStack() {
         name="Settings"
         component={SettingsScreen}
         options={{ headerShown: true, title: 'Settings', ...darkHeader }}
+      />
+      <Stack.Screen
+        name="ChangePassword"
+        component={ChangePasswordScreen}
+        options={{ headerShown: true, title: 'Change password', ...darkHeader }}
       />
       <Stack.Screen
         name="PrivacyPolicy"
