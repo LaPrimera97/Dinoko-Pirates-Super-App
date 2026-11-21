@@ -1,11 +1,13 @@
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+﻿import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon as Ionicons } from '../ui/Icon';
 import AnimatedTabIcon from '../components/AnimatedTabIcon';
 import * as Haptics from 'expo-haptics';
 import HomeScreen from '../screens/HomeScreen';
 import EventsScreen from '../screens/EventsScreen';
 import MyManageScreen from '../screens/MyManageScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
 import { MyProfileProvider } from '../context/MyProfileContext';
+import { NotificationsProvider, useNotifications } from '../context/NotificationsContext';
 import { darkHeader } from './headerStyle';
 import { colors } from '../theme';
 import { tabSidebarOptions, useWebLayout, webSidebarStyle } from '../utils/webLayout';
@@ -16,6 +18,7 @@ export type MainTabsParamList = {
   Top: { filter: string };
   Events: undefined;
   ChatLink: undefined;
+  Notifications: undefined;
   Profile: undefined;
 };
 
@@ -27,6 +30,7 @@ const ICONS: Record<string, { on: keyof typeof Ionicons.glyphMap; off: keyof typ
   Top: { on: 'flame', off: 'flame-outline' },
   Events: { on: 'calendar', off: 'calendar-outline' },
   ChatLink: { on: 'chatbubble-ellipses-outline', off: 'chatbubble-ellipses-outline' },
+  Notifications: { on: 'notifications', off: 'notifications-outline' },
   Profile: { on: 'grid', off: 'grid-outline' },
 };
 
@@ -36,6 +40,7 @@ function ChatLinkPlaceholder() {
 
 function MainTabsInner() {
   const { wide } = useWebLayout();
+  const { unread } = useNotifications();
   return (
     <Tab.Navigator
       screenListeners={{
@@ -72,6 +77,17 @@ function MainTabsInner() {
           },
         })}
       />
+      <Tab.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{
+          headerShown: true,
+          title: 'Notifications',
+          ...darkHeader,
+          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.white },
+        }}
+      />
       <Tab.Screen name="Profile" component={MyManageScreen} options={{ headerShown: true, title: 'Manage', ...darkHeader }} />
     </Tab.Navigator>
   );
@@ -80,7 +96,9 @@ function MainTabsInner() {
 export default function MainTabs() {
   return (
     <MyProfileProvider>
-      <MainTabsInner />
+      <NotificationsProvider>
+        <MainTabsInner />
+      </NotificationsProvider>
     </MyProfileProvider>
   );
 }
