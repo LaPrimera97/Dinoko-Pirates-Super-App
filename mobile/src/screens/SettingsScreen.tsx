@@ -1,14 +1,53 @@
-import { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+﻿import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import Constants from 'expo-constants';
 import { useAuth } from '../context/AuthContext';
 import { deleteMyAccount } from '../api/users';
+import { getNotificationSettings, updateNotificationSettings } from '../api/notificationSettings';
+import type { NotificationSettings } from '../api/notificationSettings';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
 import { colors } from '../theme';
 
+const TOGGLES: { key: keyof NotificationSettings; label: string; hint: string }[] = [
+  { key: 'messages', label: 'Messages', hint: 'When the club sends you a message' },
+  { key: 'comment_replies', label: 'Comment replies', hint: 'When the club replies to your comment' },
+  { key: 'events', label: 'Events', hint: 'When a new event is announced' },
+  { key: 'orders', label: 'Order updates', hint: 'Packing, shipping and refund updates' },
+];
+
 export default function SettingsScreen() {
   const { token, signOut } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
+  const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  const version = Constants.expoConfig?.version ?? '1.0.0';
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    getNotificationSettings(token)
+      .then((data) => {
+        if (active) setSettings(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const toggle = async (key: keyof NotificationSettings, value: boolean) => {
+    if (!token || !settings) return;
+    const previous = settings;
+    setSettings({ ...settings, [key]: value });
+    const patch: Partial<NotificationSettings> = {};
+    patch[key] = value;
+    try {
+      setSettings(await updateNotificationSettings(patch, token));
+    } catch (e) {
+      setSettings(previous);
+      showToast('error', friendlyError(e, 'Could not save that setting. Please try again.'));
+    }
+  };
 
   const handleDeleteAccount = async () => {
     const ok = await confirmAction({
@@ -31,23 +70,74 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <TouchableOpacity style={styles.logoutButton} onPress={signOut}>
-        <Text style={styles.logoutText}>Log Out</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.deleteButton}
-        onPress={handleDeleteAccount}
-        disabled={isDeleting}
-      >
-        <Text style={styles.deleteText}>{isDeleting ? 'Deleting...' : 'Delete Account'}</Text>
-      </TouchableOpacity>
-    </View>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {settings ? (
+        <>
+          <Text style={styles.sectionTitle}>Notifications</Text>
+          <View style={styles.card}>
+            {TOGGLES.map((item, i) => (
+              <View key={item.key} style={[styles.row, i > 0 && styles.rowBorder]}>
+                <View style={styles.rowText}>
+                  <Text style={styles.label}>{item.label}</Text>
+                  <Text style={styles.hint}>{item.hint}</Text>
+                </View>
+                <Switch
+                  value={settings[item.key]}
+                  onValueChange={(value) => toggle(item.key, value)}
+                  trackColor={{ false: colors.border, true: colors.accent }}
+                  thumbColor={colors.white}
+                  accessibilityLabel={item.label}
+                />
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      <Text style={styles.sectionTitle}>About</Text>
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <Text style={[styles.label, styles.rowText]}>App version</Text>
+          <Text style={styles.value}>{version}</Text>
+        </View>
+      </View>
+
+      <View style={styles.actions}>
+        <TouchableOpacity style={styles.logoutButton} onPress={signOut}>
+          <Text style={styles.logoutText}>Log Out</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={handleDeleteAccount}
+          disabled={isDeleting}
+        >
+          <Text style={styles.deleteText}>{isDeleting ? 'Deleting...' : 'Delete Account'}</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', paddingTop: 32, backgroundColor: colors.surface },
+  container: { flex: 1, backgroundColor: colors.surface },
+  content: { padding: 16, paddingBottom: 40 },
+  sectionTitle: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 8,
+    marginBottom: 8,
+    marginLeft: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  card: { backgroundColor: colors.card, borderRadius: 12, overflow: 'hidden', marginBottom: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowText: { flex: 1 },
+  label: { fontSize: 16, color: colors.textPrimary },
+  hint: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  value: { fontSize: 15, color: colors.textSecondary },
+  actions: { alignItems: 'center', marginTop: 16 },
   logoutButton: {
     backgroundColor: colors.danger,
     paddingHorizontal: 24,

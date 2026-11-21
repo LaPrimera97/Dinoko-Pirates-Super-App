@@ -806,7 +806,8 @@ def _record_broadcast_notification(db, title, body):
         auth_col = getattr(User, "auth_uid", None)
         if auth_col is not None:
             query = query.filter(auth_col.isnot(None))
-        ids = [row[0] for row in query.all()]
+        opted_out = _opted_out_user_ids(db, "event")
+        ids = [row[0] for row in query.all() if row[0] not in opted_out]
         db.add_all([Notification(user_id=uid, kind="event", title=title, body=body or "") for uid in ids])
         db.commit()
     except Exception:
@@ -888,6 +889,99 @@ def mark_notification_read(
     ).update({Notification.is_read: True}, synchronize_session=False)
     db.commit()
     return
+
+
+# ---------- Notification settings ----------
+
+from app.models import NotificationPreference
+
+_PREF_COLUMN = {
+    "message": "messages",
+    "comment_reply": "comment_replies",
+    "event": "events",
+    "order": "orders",
+}
+
+
+def _wants_notification(db, user_id, kind):
+    column = _PREF_COLUMN.get(kind)
+    if column is None:
+        return True
+    row = db.query(NotificationPreference).filter(NotificationPreference.user_id == user_id).first()
+    if row is None:
+        return True
+    return bool(getattr(row, column))
+
+
+def _opted_out_user_ids(db, kind):
+    column = _PREF_COLUMN.get(kind)
+    if column is None:
+        return set()
+    col = getattr(NotificationPreference, column)
+    return {row[0] for row in db.query(NotificationPreference.user_id).filter(col.is_(False)).all()}
+
+
+class NotificationSettingsOut(BaseModel):
+    messages: bool
+    comment_replies: bool
+    events: bool
+    orders: bool
+
+
+class NotificationSettingsIn(BaseModel):
+    messages: bool | None = None
+    comment_replies: bool | None = None
+    events: bool | None = None
+    orders: bool | None = None
+
+
+def _settings_out(row):
+    if row is None:
+        return NotificationSettingsOut(messages=True, comment_replies=True, events=True, orders=True)
+    return NotificationSettingsOut(
+        messages=bool(row.messages),
+        comment_replies=bool(row.comment_replies),
+        events=bool(row.events),
+        orders=bool(row.orders),
+    )
+
+
+@app.get("/users/me/notification-settings", response_model=NotificationSettingsOut)
+@limiter.limit("60/minute")
+def get_my_notification_settings(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    row = db.query(NotificationPreference).filter(NotificationPreference.user_id == current_user.id).first()
+    return _settings_out(row)
+
+
+@app.patch("/users/me/notification-settings", response_model=NotificationSettingsOut)
+@limiter.limit("60/minute")
+def update_my_notification_settings(
+    request: Request,
+    body: NotificationSettingsIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    row = db.query(NotificationPreference).filter(NotificationPreference.user_id == current_user.id).first()
+    if row is None:
+        row = NotificationPreference(
+            user_id=current_user.id, messages=True, comment_replies=True, events=True, orders=True
+        )
+        db.add(row)
+    changes = (
+        ("messages", body.messages),
+        ("comment_replies", body.comment_replies),
+        ("events", body.events),
+        ("orders", body.orders),
+    )
+    for key, value in changes:
+        if value is not None:
+            setattr(row, key, value)
+    db.commit()
+    return _settings_out(row)
 
 
 # ---------- Analytics ----------
@@ -1244,8 +1338,9 @@ def create_comment(
 
     if actor["kind"] == "admin" and body.parent_comment_id and parent.user_id:
         preview = body.content if len(body.content) <= 100 else body.content[:97] + "..."
-        _send_push_notification(db, parent.user_id, f"{_brand_name(db)} replied to your comment", preview)
-        _record_notification(db, parent.user_id, "comment_reply", f"{_brand_name(db)} replied to your comment", preview, str(post.id))
+        if _wants_notification(db, parent.user_id, "comment_reply"):
+            _send_push_notification(db, parent.user_id, f"{_brand_name(db)} replied to your comment", preview)
+            _record_notification(db, parent.user_id, "comment_reply", f"{_brand_name(db)} replied to your comment", preview, str(post.id))
 
     if actor["kind"] == "user":
         author_row = db.query(User).filter(User.id == actor["id"]).first()
@@ -1774,8 +1869,9 @@ def send_message(
         preview = content if content else "Sent an attachment"
         if len(preview) > 100:
             preview = preview[:97] + "..."
-        _send_push_notification(db, target_user_id, f"New message from {_brand_name(db)}", preview)
-        _record_notification(db, target_user_id, "message", f"New message from {_brand_name(db)}", preview)
+        if _wants_notification(db, target_user_id, "message"):
+            _send_push_notification(db, target_user_id, f"New message from {_brand_name(db)}", preview)
+            _record_notification(db, target_user_id, "message", f"New message from {_brand_name(db)}", preview)
 
     return message
 
@@ -2401,7 +2497,8 @@ def _llm_event_draft(text: str) -> AgentEventDraftOut:
 
 def _broadcast_push(db: Session, title: str, body: str) -> int:
     _record_broadcast_notification(db, title, body)
-    tokens = [row.token for row in db.query(PushToken).all()]
+    opted_out = _opted_out_user_ids(db, "event")
+    tokens = [row.token for row in db.query(PushToken).all() if row.user_id not in opted_out]
     for i in range(0, len(tokens), 100):
         batch = tokens[i:i + 100]
         try:
@@ -2925,8 +3022,9 @@ def _merch_any_order_or_404(db: Session, order_id: uuid.UUID) -> Order:
 
 
 def _merch_notify(db: Session, order: Order, text: str):
-    _send_push_notification(db, order.user_id, "Order update", text)
-    _record_notification(db, order.user_id, "order", "Order update", text, str(order.id))
+    if _wants_notification(db, order.user_id, "order"):
+        _send_push_notification(db, order.user_id, "Order update", text)
+        _record_notification(db, order.user_id, "order", "Order update", text, str(order.id))
 
 
 @app.post("/merch/orders", response_model=MerchOrderCreatedOut, status_code=201)

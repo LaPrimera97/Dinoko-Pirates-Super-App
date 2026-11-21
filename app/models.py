@@ -147,6 +147,15 @@ class Notification(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    messages = Column(_Boolean, nullable=False, default=True)
+    comment_replies = Column(_Boolean, nullable=False, default=True)
+    events = Column(_Boolean, nullable=False, default=True)
+    orders = Column(_Boolean, nullable=False, default=True)
+
+
 class Message(Base):
     __tablename__ = "messages"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
