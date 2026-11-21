@@ -780,6 +780,116 @@ def register_push_token(
     return
 
 
+# ---------- Notifications ----------
+
+from app.models import Notification
+
+
+def _record_notification(db, user_id, kind, title, body, ref_id=None):
+    previous = db.expire_on_commit
+    db.expire_on_commit = False
+    try:
+        db.add(Notification(user_id=user_id, kind=kind, title=title, body=body or "", ref_id=ref_id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logging.warning("Failed to record notification for user %s", user_id)
+    finally:
+        db.expire_on_commit = previous
+
+
+def _record_broadcast_notification(db, title, body):
+    previous = db.expire_on_commit
+    db.expire_on_commit = False
+    try:
+        query = db.query(User.id)
+        auth_col = getattr(User, "auth_uid", None)
+        if auth_col is not None:
+            query = query.filter(auth_col.isnot(None))
+        ids = [row[0] for row in query.all()]
+        db.add_all([Notification(user_id=uid, kind="event", title=title, body=body or "") for uid in ids])
+        db.commit()
+    except Exception:
+        db.rollback()
+        logging.warning("Failed to record broadcast notifications")
+    finally:
+        db.expire_on_commit = previous
+
+
+@app.get("/users/me/notifications")
+@limiter.limit("120/minute")
+def list_my_notifications(
+    request: Request,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    limit = max(1, min(limit, 100))
+    rows = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "kind": r.kind,
+            "title": r.title,
+            "body": r.body,
+            "ref_id": r.ref_id,
+            "is_read": bool(r.is_read),
+            "created_at": (r.created_at.isoformat() + "Z") if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+@app.get("/users/me/notifications/unread-count")
+@limiter.limit("120/minute")
+def my_unread_notification_count(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    count = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        .count()
+    )
+    return {"unread": count}
+
+
+@app.post("/users/me/notifications/read", status_code=204)
+@limiter.limit("60/minute")
+def mark_all_notifications_read(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    db.query(Notification).filter(
+        Notification.user_id == current_user.id, Notification.is_read.is_(False)
+    ).update({Notification.is_read: True}, synchronize_session=False)
+    db.commit()
+    return
+
+
+@app.post("/users/me/notifications/{notification_id}/read", status_code=204)
+@limiter.limit("120/minute")
+def mark_notification_read(
+    request: Request,
+    notification_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_local_user),
+):
+    db.query(Notification).filter(
+        Notification.id == notification_id, Notification.user_id == current_user.id
+    ).update({Notification.is_read: True}, synchronize_session=False)
+    db.commit()
+    return
+
+
 # ---------- Analytics ----------
 
 class AnalyticsEventIn(BaseModel):
@@ -1135,6 +1245,7 @@ def create_comment(
     if actor["kind"] == "admin" and body.parent_comment_id and parent.user_id:
         preview = body.content if len(body.content) <= 100 else body.content[:97] + "..."
         _send_push_notification(db, parent.user_id, f"{_brand_name(db)} replied to your comment", preview)
+        _record_notification(db, parent.user_id, "comment_reply", f"{_brand_name(db)} replied to your comment", preview, str(post.id))
 
     if actor["kind"] == "user":
         author_row = db.query(User).filter(User.id == actor["id"]).first()
@@ -1664,6 +1775,7 @@ def send_message(
         if len(preview) > 100:
             preview = preview[:97] + "..."
         _send_push_notification(db, target_user_id, f"New message from {_brand_name(db)}", preview)
+        _record_notification(db, target_user_id, "message", f"New message from {_brand_name(db)}", preview)
 
     return message
 
@@ -2288,6 +2400,7 @@ def _llm_event_draft(text: str) -> AgentEventDraftOut:
 
 
 def _broadcast_push(db: Session, title: str, body: str) -> int:
+    _record_broadcast_notification(db, title, body)
     tokens = [row.token for row in db.query(PushToken).all()]
     for i in range(0, len(tokens), 100):
         batch = tokens[i:i + 100]
@@ -2813,6 +2926,7 @@ def _merch_any_order_or_404(db: Session, order_id: uuid.UUID) -> Order:
 
 def _merch_notify(db: Session, order: Order, text: str):
     _send_push_notification(db, order.user_id, "Order update", text)
+    _record_notification(db, order.user_id, "order", "Order update", text, str(order.id))
 
 
 @app.post("/merch/orders", response_model=MerchOrderCreatedOut, status_code=201)
