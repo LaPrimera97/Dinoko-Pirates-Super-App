@@ -5,6 +5,7 @@ import LoadingView from '../components/LoadingView';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,8 +16,18 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
-import { getEvents, createEvent, updateEvent, deleteEvent, EventItem } from '../api/events';
+import {
+  getEvents,
+  createEvent,
+  updateEvent,
+  deleteEvent,
+  uploadEventPoster,
+  removeEventPoster,
+  EventItem,
+  EventPosterFile,
+} from '../api/events';
 import DateField from '../components/DateField';
 import { formatEventDates, toIso } from '../utils/eventDates';
 import { colors } from '../theme';
@@ -32,6 +43,9 @@ export default function AdminEventsScreen() {
   const [location, setLocation] = useState('');
   const [startsOn, setStartsOn] = useState<string | null>(null);
   const [endsOn, setEndsOn] = useState<string | null>(null);
+  const [currentPosterUrl, setCurrentPosterUrl] = useState<string | null>(null);
+  const [pendingPoster, setPendingPoster] = useState<EventPosterFile | null>(null);
+  const [removePoster, setRemovePoster] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -53,24 +67,61 @@ export default function AdminEventsScreen() {
 
   const openForm = (target: EventItem | 'new') => {
     setError(null);
+    setPendingPoster(null);
+    setRemovePoster(false);
     if (target === 'new') {
       setTitle('');
       setDescription('');
       setLocation('');
       setStartsOn(null);
       setEndsOn(null);
+      setCurrentPosterUrl(null);
     } else {
       setTitle(target.title);
       setDescription(target.description ?? '');
       setLocation(target.location ?? '');
       setStartsOn(target.starts_on);
       setEndsOn(target.ends_on);
+      setCurrentPosterUrl(target.poster_url ?? null);
     }
     setEditing(target);
   };
 
+  const pickPoster = async () => {
+    if (isSaving) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        showToast('error', 'Photo library access is needed to choose a poster.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 5],
+        quality: 0.85,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      setPendingPoster({
+        uri: asset.uri,
+        name: asset.fileName || `poster-${Date.now()}.jpg`,
+        mimeType: asset.mimeType || 'image/jpeg',
+      });
+      setRemovePoster(false);
+    } catch (e) {
+      showToast('error', friendlyError(e, 'Could not open your photos.'));
+    }
+  };
+
+  const clearPoster = () => {
+    setPendingPoster(null);
+    if (currentPosterUrl) setRemovePoster(true);
+  };
+
   const handleSave = async () => {
-    if (!token || isSaving) return;
+    const target = editing;
+    if (!token || !target || isSaving) return;
     if (!title.trim()) {
       setError('Please enter a title.');
       return;
@@ -93,13 +144,30 @@ export default function AdminEventsScreen() {
       ends_on: endsOn,
     };
     try {
-      if (editing === 'new') {
-        await createEvent(token, input);
-      } else if (editing) {
-        await updateEvent(token, editing.id, input);
+      const saved =
+        target === 'new' ? await createEvent(token, input) : await updateEvent(token, target.id, input);
+
+      let posterError: string | null = null;
+      if (target !== 'new' && removePoster && !pendingPoster) {
+        try {
+          await removeEventPoster(token, saved.id);
+        } catch (err) {
+          posterError = friendlyError(err, 'Could not remove the poster.');
+        }
       }
+      if (pendingPoster) {
+        try {
+          await uploadEventPoster(token, saved.id, pendingPoster);
+        } catch (err) {
+          posterError = friendlyError(err, 'Could not upload the poster.');
+        }
+      }
+
       setEditing(null);
       await load();
+      if (posterError) {
+        showToast('error', `Event saved, but the poster failed: ${posterError}`);
+      }
     } catch (e: any) {
       setError(e.message ?? 'Could not save the event.');
     } finally {
@@ -130,6 +198,7 @@ export default function AdminEventsScreen() {
   if (isLoading) return <LoadingView />;
 
   if (editing) {
+    const previewUri = pendingPoster?.uri ?? (removePoster ? null : currentPosterUrl);
     return (
       <KeyboardAvoidingView
         style={styles.container}
@@ -173,6 +242,19 @@ export default function AdminEventsScreen() {
             multiline
           />
 
+          <Text style={styles.label}>Poster (optional)</Text>
+          {previewUri ? <Image source={{ uri: previewUri }} style={styles.posterPreview} resizeMode="cover" /> : null}
+          <View style={styles.posterRow}>
+            <TouchableOpacity style={styles.posterButton} onPress={pickPoster} disabled={isSaving}>
+              <Text style={styles.posterButtonText}>{previewUri ? 'Change poster' : 'Choose poster'}</Text>
+            </TouchableOpacity>
+            {previewUri ? (
+              <TouchableOpacity style={styles.posterButton} onPress={clearPoster} disabled={isSaving}>
+                <Text style={[styles.posterButtonText, { color: colors.danger }]}>Remove poster</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
           {error ? <InlineError message={error} /> : null}
 
           <TouchableOpacity
@@ -207,12 +289,15 @@ export default function AdminEventsScreen() {
   const renderCard = (event: EventItem, dimmed: boolean) => (
     <TouchableOpacity
       key={event.id}
-      style={[styles.card, dimmed && styles.cardDimmed]}
+      style={[styles.card, styles.cardRow, dimmed && styles.cardDimmed]}
       onPress={() => openForm(event)}
     >
-      <Text style={styles.cardTitle}>{event.title}</Text>
-      <Text style={styles.cardMeta}>{formatEventDates(event.starts_on, event.ends_on)}</Text>
-      {event.location ? <Text style={styles.cardMeta}>{event.location}</Text> : null}
+      {event.poster_url ? <Image source={{ uri: event.poster_url }} style={styles.cardThumb} resizeMode="cover" /> : null}
+      <View style={styles.cardText}>
+        <Text style={styles.cardTitle}>{event.title}</Text>
+        <Text style={styles.cardMeta}>{formatEventDates(event.starts_on, event.ends_on)}</Text>
+        {event.location ? <Text style={styles.cardMeta}>{event.location}</Text> : null}
+      </View>
     </TouchableOpacity>
   );
 
@@ -252,6 +337,23 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   multiline: { minHeight: 110, textAlignVertical: 'top' },
+  posterPreview: {
+    width: '100%',
+    maxWidth: 260,
+    aspectRatio: 4 / 5,
+    borderRadius: 8,
+    backgroundColor: colors.card,
+    marginBottom: 12,
+  },
+  posterRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  posterButton: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  posterButtonText: { color: colors.textPrimary, fontWeight: '600', fontSize: 14 },
   error: { color: colors.danger, marginBottom: 12, marginTop: 4 },
   primaryButton: { backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 14, alignItems: 'center' },
   primaryText: { color: colors.white, fontWeight: '700', fontSize: 16 },
@@ -263,6 +365,9 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginTop: 24, marginBottom: 8 },
   empty: { color: colors.textSecondary },
   card: { backgroundColor: colors.card, borderRadius: 8, padding: 14, marginBottom: 8 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardThumb: { width: 48, height: 60, borderRadius: 6, backgroundColor: colors.border },
+  cardText: { flex: 1 },
   cardDimmed: { opacity: 0.6 },
   cardTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   cardMeta: { color: colors.textSecondary, fontSize: 13, marginTop: 2 },

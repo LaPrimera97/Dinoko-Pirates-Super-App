@@ -1,20 +1,23 @@
-import 'react-native-gesture-handler';
-import { DarkTheme, NavigationContainer, ParamListBase, useNavigationContainerRef } from '@react-navigation/native';
+﻿import 'react-native-gesture-handler';
+import { DarkTheme, DefaultTheme, NavigationContainer, ParamListBase, useNavigationContainerRef } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from './src/context/AuthContext';
 import { BrandProvider } from './src/context/BrandContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import WebFrame from './src/components/WebFrame';
 import { FeedbackProvider } from './src/ui/FeedbackProvider';
-import { colors } from './src/theme';
+import { colors, isLight } from './src/theme';
 import AnalyticsBridge from './src/components/AnalyticsBridge';
 import { trackScreen } from './src/utils/analytics';
 
+const baseTheme = isLight ? DefaultTheme : DarkTheme;
+
 const navTheme = {
-  ...DarkTheme,
+  ...baseTheme,
   colors: {
-    ...DarkTheme.colors,
+    ...baseTheme.colors,
     primary: colors.accent,
     background: colors.surface,
     card: colors.card,
@@ -29,6 +32,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
         <BrandProvider>
           <AuthProvider>
             <FeedbackProvider>

@@ -2348,6 +2348,7 @@ class EventOut(BaseModel):
     location: Optional[str] = None
     starts_on: date_type
     ends_on: Optional[date_type] = None
+    poster_url: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -2433,9 +2434,49 @@ def delete_event(
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+    poster_url = event.poster_url
     db.delete(event)
     db.commit()
+    _delete_stored_media(poster_url)
     return
+
+
+@app.put("/admin/events/{event_id}/poster", response_model=EventOut)
+@limiter.limit("60/hour")
+def set_event_poster(
+    request: Request,
+    event_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    url, _path = _upload_post_image(file)
+    old_url = event.poster_url
+    event.poster_url = url
+    db.commit()
+    db.refresh(event)
+    _delete_stored_media(old_url)
+    return event
+
+
+@app.delete("/admin/events/{event_id}/poster", response_model=EventOut)
+def remove_event_poster(
+    event_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    auth=Depends(require_admin),
+):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    old_url = event.poster_url
+    event.poster_url = None
+    db.commit()
+    db.refresh(event)
+    _delete_stored_media(old_url)
+    return event
 
 
 import json as _json

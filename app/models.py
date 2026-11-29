@@ -218,6 +218,7 @@ class Event(Base):
     location = Column(String, nullable=True)
     starts_on = Column(Date, nullable=False)
     ends_on = Column(Date, nullable=True)
+    poster_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

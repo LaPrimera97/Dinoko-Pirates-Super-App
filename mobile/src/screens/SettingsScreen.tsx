@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,7 +11,8 @@ import { getNotificationSettings, updateNotificationSettings } from '../api/noti
 import type { NotificationSettings } from '../api/notificationSettings';
 import { confirmAction, showToast } from '../ui/FeedbackProvider';
 import { friendlyError } from '../utils/friendlyError';
-import { colors } from '../theme';
+import { colors, getSavedThemeMode, saveThemeMode } from '../theme';
+import type { ThemeMode } from '../theme';
 
 const TOGGLES: { key: keyof NotificationSettings; label: string; hint: string }[] = [
   { key: 'messages', label: 'Messages', hint: 'When the club sends you a message' },
@@ -20,11 +21,18 @@ const TOGGLES: { key: keyof NotificationSettings; label: string; hint: string }[
   { key: 'orders', label: 'Order updates', hint: 'Packing, shipping and refund updates' },
 ];
 
+const THEME_OPTIONS: { mode: ThemeMode; label: string; hint: string }[] = [
+  { mode: 'dark', label: 'Dark', hint: 'Easy on the eyes at night' },
+  { mode: 'light', label: 'Light', hint: 'Bright and clear in daylight' },
+  { mode: 'system', label: 'System', hint: 'Match your phone setting' },
+];
+
 export default function SettingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const { token, role, signOut } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(getSavedThemeMode());
   const version = Constants.expoConfig?.version ?? '1.0.0';
 
   useEffect(() => {
@@ -52,6 +60,17 @@ export default function SettingsScreen() {
       setSettings(previous);
       showToast('error', friendlyError(e, 'Could not save that setting. Please try again.'));
     }
+  };
+
+  const chooseTheme = (mode: ThemeMode) => {
+    if (mode === themeMode) return;
+    saveThemeMode(mode);
+    setThemeMode(mode);
+    if (Platform.OS === 'web') {
+      window.location.reload();
+      return;
+    }
+    showToast('success', 'Theme saved. Restart the app to apply it.');
   };
 
   const handleDeleteAccount = async () => {
@@ -91,6 +110,31 @@ export default function SettingsScreen() {
           </View>
         </>
       ) : null}
+
+      <Text style={styles.sectionTitle}>Appearance</Text>
+      <View style={styles.card}>
+        {THEME_OPTIONS.map((item, i) => {
+          const selected = themeMode === item.mode;
+          return (
+            <TouchableOpacity
+              key={item.mode}
+              style={[styles.row, i > 0 && styles.rowBorder]}
+              onPress={() => chooseTheme(item.mode)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${item.label} theme`}
+            >
+              <View style={styles.rowText}>
+                <Text style={styles.label}>{item.label}</Text>
+                <Text style={styles.hint}>{item.hint}</Text>
+              </View>
+              <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+                {selected ? <View style={styles.radioInner} /> : null}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
       {settings ? (
         <>
@@ -158,6 +202,17 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, color: colors.textPrimary },
   hint: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   value: { fontSize: 15, color: colors.textSecondary },
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterSelected: { borderColor: colors.accent },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent },
   actions: { alignItems: 'center', marginTop: 16 },
   logoutButton: {
     backgroundColor: colors.danger,

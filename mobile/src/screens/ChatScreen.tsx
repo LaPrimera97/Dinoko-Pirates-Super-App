@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  textMine: { color: colors.textPrimary, fontSize: 15 },
+  textMine: { color: colors.bubbleSentText, fontSize: 15 },
   textTheirs: { color: colors.textPrimary, fontSize: 15 },
   imageAttachment: { width: 160, maxHeight: 220, borderRadius: 10, marginBottom: 4 },
   voiceBubbleInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, minWidth: 180 },
