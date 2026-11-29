@@ -1,4 +1,4 @@
-﻿import { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -126,8 +126,6 @@ export default function AdminProductsScreen() {
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [4, 3],
         quality: 0.8,
       });
       if (result.canceled || !result.assets[0]) return;
@@ -258,7 +256,7 @@ export default function AdminProductsScreen() {
             accessibilityLabel="Choose product photo"
           >
             {previewUri ? (
-              <Image source={{ uri: previewUri }} style={styles.photo} resizeMode="cover" />
+              <Image source={{ uri: previewUri }} style={styles.photo} resizeMode="contain" />
             ) : (
               <View style={[styles.photo, styles.photoEmpty]}>
                 <Ionicons name="image-outline" size={40} color={colors.placeholder} />
@@ -415,7 +413,7 @@ export default function AdminProductsScreen() {
             onPress={() => openForm(p)}
           >
             {p.image_url ? (
-              <Image source={{ uri: p.image_url }} style={styles.thumb} />
+              <Image source={{ uri: p.image_url }} style={styles.thumb} resizeMode="contain" />
             ) : (
               <View style={[styles.thumb, styles.thumbEmpty]}>
                 <Ionicons name="image-outline" size={22} color={colors.placeholder} />

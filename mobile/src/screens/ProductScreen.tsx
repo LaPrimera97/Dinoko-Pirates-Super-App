@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,7 +39,7 @@ export default function ProductScreen({ route, navigation }: NativeStackScreenPr
   return (
     <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 24 + insets.bottom }]}>
       {product.image_url ? (
-        <Image source={{ uri: product.image_url }} style={styles.image} resizeMode="cover" />
+        <Image source={{ uri: product.image_url }} style={styles.image} resizeMode="contain" />
       ) : (
         <View style={[styles.image, styles.placeholder]}>
           <Ionicons name="bag-handle-outline" size={48} color={colors.placeholder} />

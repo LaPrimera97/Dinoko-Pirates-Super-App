@@ -1,4 +1,4 @@
-﻿import { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Icon as Ionicons } from '../ui/Icon';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -85,7 +85,7 @@ export default function ShopScreen() {
               accessibilityLabel={`Open ${p.name}`}
             >
               {p.image_url ? (
-                <Image source={{ uri: p.image_url }} style={styles.image} resizeMode="cover" />
+                <Image source={{ uri: p.image_url }} style={styles.image} resizeMode="contain" />
               ) : (
                 <View style={[styles.image, styles.placeholder]}>
                   <Ionicons name="bag-handle-outline" size={40} color={colors.placeholder} />
